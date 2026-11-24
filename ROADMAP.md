@@ -16,6 +16,70 @@ but the number itself comes from code that can be tested.
 
 ---
 
+## Phase 1.5 — Reliability: the first answer has to be right
+
+**Why this sits before everything else.** The phases below are mostly about what
+a design tool can *do*. The goal — describe a product, get it designed — is
+limited by something earlier: how often the first answer is right. A free-tier
+model writes about 3,000 tokens a reply, and the system prompt alone is about
+5,100 tokens against Groq's 8,000 a minute. Every later phase is worth more as
+that number rises, and none of them can make up for it being low.
+
+**Built.**
+
+- *An eval suite* (`backend/evals/`). 21 prompts in three tiers with
+  human-written expectations, scored by arithmetic over kernel measurements.
+  Each case ships a reference solution that must satisfy its own expectations on
+  the real kernel, so a failing live run means the model was wrong rather than
+  the case impossible. `python -m evals.run` reports built / passed / first-try
+  by tier and saves runs for comparison. The dry run (reference solutions
+  standing in for the model) passes 21 of 21 through the real pipeline.
+  **No live baseline has been recorded yet** — it spends quota, so it is the
+  first thing to do with some, per provider.
+- *Tested building blocks* for shapes the model keeps getting subtly wrong:
+  `lathe` (refuses the outlines that make invalid solids), `enclosure` and
+  `enclosure_lid` (a lid that fits, measured), `polar_points`, `grid_points`,
+  and `component` (real outlines and hole patterns for a Pi, Arduino Uno, NEMA 17
+  and common cells). Their documentation reaches the prompt only for requests
+  that can use it.
+- *Request fitting and long-part repair*: per-provider input budgets, and
+  search/replace edits instead of a rewrite once a script is too long to send back.
+
+**Next, in order of leverage.**
+
+1. **Record the live baselines** (`--provider gemini`, `--provider groq`) and
+   keep the numbers in this file. Everything after this is a change to be judged
+   against them.
+2. **A prompt diet.** Roughly 1,500 of the 5,100 tokens are sections most
+   requests never use: an assembly example (~600), the organic-shapes guidance
+   (~500), a flanged-housing example (~230) and a hand-revolved pulley example
+   (~150, now partly superseded by `lathe`). Moving them behind the same
+   per-request selection the new helpers use would cut a typical request by a
+   quarter. It changes how the model behaves, so it is gated on the eval: no
+   drop in pass rate on a live run.
+3. **Look again at the flange guard.** A prompt that mentions "flange" is
+   refused unless the code has a top-level `flange_*` size variable
+   (`_wants_flange` in `main.py`), and the repair message talks about "the body".
+   For a part that *is* a flange, or a spool whose ends are flanges, that sends
+   the model to invent a body. Written to catch the model treating the body as
+   the flange, it may be costing repairs on legitimate requests. Measure
+   `round-flange` and `spool` first-try, and loosen it if they show it.
+4. **More blocks, chosen by what the eval shows failing** rather than by
+   guesswork: hinge, snap fit, threads, text, a swept tube with bends (a sweep
+   whose profile is wider than its bend is the same self-intersection `lathe`
+   now refuses), more components. Component data must come from datasheets, and
+   phones vary too much to include without a source per model.
+5. **Mend an invalid solid before spending an LLM call on it.** OpenCascade has
+   shape-fixing tools. Whether they rescue the self-intersecting cases is
+   untested; the failure message now names the malformed faces and where they
+   are, which is what a fix needs.
+6. **Grow the suite** from 21 toward 60, with multi-turn edits ("make the holes
+   5 mm"), photo input and assemblies, and add real failures as cases.
+7. **Candidate to pull forward from Phase 5:** asking before building. Most of
+   a bad first answer starts with an assumption nobody confirmed.
+
+---
+
 ## Phase 2 — A real parametric experience
 
 **Depends on:** Phase 1's intent spec being persisted per version, and on the

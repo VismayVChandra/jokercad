@@ -371,6 +371,78 @@ motion = {
 """
 
 
+# Documentation for library helpers that only some requests can use. It is added
+# to the system prompt per request rather than always: the base prompt is already
+# around 5,000 tokens and Groq's free tier allows 8,000 a minute, so a helper
+# nobody asked about should cost nothing. Matching is deliberately generous. A
+# false match costs about a hundred tokens; a miss only means the model writes by
+# hand what the helper would have done, which is how it was before they existed.
+_HELPER_DOCS = (
+    (
+        re.compile(r"\blathe\("),
+        re.compile(
+            r"vase|knob|pulley|sheave|bush|bottle|spool|bobbin|chess|pawn|rook|knight|bishop|queen|\bking\b|"
+            r"lathe|turned|revolv|spindle|finial|goblet|chalice|bowl|dome|cone|funnel|\burn\b|flask|\bjar\b|"
+            r"lamp ?shade|\bpot\b|\bcup\b|\bmug\b|candle|wheel|roller|round (?:base|stand)",
+            re.IGNORECASE,
+        ),
+        """Shapes turned on a lathe: call lathe(profile) instead of revolving by hand. It handles vases, knobs,
+pulleys, bushings, bottles, spools and chess pieces, and refuses a profile that would make a broken solid.
+profile = [(radius, z), ...] round ONE cross-section, in order; the last point joins the first; radius is never
+negative. A solid piece touches the axis (radius 0) at the bottom and top: lathe([(0, 0), (20, 0), (20, 40), (0, 40)]).
+A hollow one leaves the axis, e.g. a cup: lathe([(0, 0), (20, 0), (20, 40), (18, 40), (18, 2), (0, 2)]). The axis is Z,
+the part stands on z = 0 unless the points say otherwise, and angle=180 revolves half way.""",
+    ),
+    (
+        re.compile(r"\benclosure\w*\("),
+        re.compile(r"enclosure|\bcase\b|\bbox\b|housing|\blid\b|\bcover\b|casing|shell|container|cabinet", re.IGNORECASE),
+        """Boxes and cases: enclosure(length, width, height, wall=2, corner_radius=3, screw=None) is an open-top box,
+floor on z = 0, centred on X and Y, length along X, with rounded vertical corners; screw="M3" adds four corner
+posts with pilot holes. enclosure_lid(length, width, wall=2, corner_radius=3, screw=None) is its lid, flat for
+printing: with screw, clearance holes over the posts; without, a rim that pushes into the box, which you flip onto
+it with `Pos(0, 0, height + lid_thickness) * (Rot(180, 0, 0) * lid)`. Use the same length, width, wall,
+corner_radius and screw for both. Return Parts like any other: combine them with Pos(...) and `+` / `-`.""",
+    ),
+    (
+        re.compile(r"\b(?:polar|grid)_points\("),
+        re.compile(r"circle|circular|grid|array|pattern|evenly|radial|polar|bolt|flange|\brow\b", re.IGNORECASE),
+        """Hole and feature positions: polar_points(count, radius, start_angle=0) gives (x, y) points evenly round a
+circle, and grid_points(nx, ny, dx, dy) gives a grid centred on the origin. Use them with Locations:
+`with Locations(*polar_points(6, 30)): Cylinder(3, through_length, mode=Mode.SUBTRACT)`.""",
+    ),
+    (
+        re.compile(r"\bcomponent\("),
+        re.compile(
+            r"raspberry|\bpi\b|\brpi\b|arduino|\buno\b|nema|stepper|18650|batter|cr2032|coin cell|credit card|"
+            r"\b9 ?v\b|\baaa?\b",
+            re.IGNORECASE,
+        ),
+        """Real parts to design around: component("raspberry pi 4") returns its true size and mounting holes, so
+never guess them: length, width, hole_diameter and holes, a list of (x, y) from the board's centre. Also
+"arduino uno", "nema 17" (face, hole_spacing, pilot_diameter, shaft_diameter), "18650", "aa battery",
+"aaa battery", "cr2032", "9v battery" and "credit card" (diameter/length, or length/width/height).
+`for x, y in component("raspberry pi 4")["holes"]:` places a standoff at each mounting hole.""",
+    ),
+)
+
+
+def helper_docs_for(text: str, code: str = "") -> str:
+    """The extra documentation a request needs: for each helper, if the request's wording
+    matches, or the code so far already calls it (so a repair still knows how it works)."""
+    chosen = [
+        doc
+        for calls, pattern, doc in _HELPER_DOCS
+        if pattern.search(text or "") or calls.search(code or "")
+    ]
+    return "\n\n".join(chosen)
+
+
+def system_prompt_for(text: str, code: str = "") -> str:
+    """The system prompt for one request: the fixed prompt plus whichever helper docs apply."""
+    extra = helper_docs_for(text, code)
+    return f"{SYSTEM_PROMPT}\n\n{extra}" if extra else SYSTEM_PROMPT
+
+
 def build_repair_prompt(error: str) -> str:
     return (
         "That code failed.\n\n"

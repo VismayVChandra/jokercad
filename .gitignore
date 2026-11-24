@@ -7,3 +7,6 @@ backend/generated/*.stl
 backend/generated/*.glb
 backend/generated/*_run.py
 backend/syslibs/
+
+# Eval run outputs: local measurements, not source
+backend/evals/results/

@@ -74,6 +74,20 @@ Without Gemini, a text-only check of the code and measurements runs instead.
   clearance and tap holes, counterbores, heat-set insert holes, nut traps and
   common ball bearings, plus coil springs, as helpers the model calls
   (`backend/app/cad/parts_library.py`).
+- **Tested building blocks**: shapes the model used to hand-write and get
+  subtly wrong are now written once and tested against the real kernel.
+  `lathe(profile)` turns an outline into a vase, knob, pulley or chess piece,
+  and refuses an outline that crosses itself or the axis (the usual cause of an
+  invalid solid); `enclosure()` / `enclosure_lid()` make an open-top box with
+  rounded corners, optional screw posts and a lid that fits (measured: zero
+  overlap, clearance holes over the pilot holes); `polar_points()` and
+  `grid_points()` place bolt circles and hole grids. `component("raspberry pi
+  4")` gives the real outline and mounting holes of a Pi, Arduino Uno, NEMA 17
+  motor, battery cells or a card, so a case is right by construction instead of
+  by guess. Component data is nominal and published; check one against your own
+  part before printing where fit is tight. A helper's documentation is added to
+  the prompt only for requests that could use it (`helper_docs_for` in
+  `backend/app/cad/prompts.py`), because the base prompt is already large.
 - **More export formats**: **OBJ** (Export menu) for Blender, Maya and most
   3D apps, and **DXF** for laser or CNC cutting — the outline visible from
   whichever camera view is active (Top by default), as plain line entities in
@@ -294,7 +308,44 @@ The first generation on a fresh Windows machine can take a minute or more
 while antivirus scans OpenCascade's native libraries; later ones take seconds.
 If Windows **Smart App Control** is on, it may block those unsigned libraries
 entirely ("An Application Control policy has blocked this file"); run the
-backend on Linux instead (WSL, Docker, or a deployment).
+backend on Linux instead (WSL, Docker, or a deployment). Smart App Control can
+switch from evaluating to enforcing on its own, so an engine that worked last
+month can stop. That is also the more faithful place to test: `requirements.txt`
+doesn't pin `build123d`, so a deployment installs the newest release, which
+can differ from an older local one (it deprecates calls the older one didn't).
+
+In WSL the usual route is `python3 -m venv .venv && .venv/bin/pip install -r
+requirements-dev.txt`. If that distribution has no `venv`/`pip` and no `sudo`,
+`pip download --only-binary=:all: --platform manylinux_2_28_x86_64
+--python-version 3.14 --abi cp314 -d wheels -r requirements-dev.txt` on the
+Windows side fetches the Linux wheels, which can be unzipped into a folder and
+put on `PYTHONPATH`.
+
+### Evals
+
+The tests say the code is right; the evals say how often the AI is. `backend/evals/`
+holds 21 prompts across three tiers (easy, medium, hard), each with a
+human-written expectation (overall size, hole count and diameters, hole-pattern
+spacing, a volume range) and a **reference solution** that has to satisfy it on
+the real kernel — so a failing live run means the model got it wrong, not that
+the case was impossible. Scoring is arithmetic over kernel measurements, never
+a model, and ignores orientation.
+
+```bash
+cd backend
+python -m evals.run --dry-run              # reference solutions stand in for the AI: free,
+                                           # proves the pipeline and scorer end to end
+python -m evals.run --tier easy --limit 5  # a few real generations
+python -m evals.run --provider gemini --yes
+python -m evals.run --compare evals/results/before.json evals/results/after.json
+```
+
+A live run spends free-tier quota (about 4,000 tokens a generation on Groq,
+more per repair), so it asks for `--yes` past five cases and turns the
+post-build review off unless you pass `--review`. It reports built, passed and
+**first try** — passed with no repair, which is the number that costs quota —
+by tier, and saves the run so a change to a prompt or model can be compared with
+what came before.
 
 ## Deploy to Vercel (free Hobby plan)
 

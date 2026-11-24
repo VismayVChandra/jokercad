@@ -23,10 +23,10 @@ from .cad.executor import ExecutionResult, extract_code, extract_spec, run_build
 from .cad.patch import PatchError, apply_patches
 from .cad.prompts import (
     PLAN_SYSTEM_PROMPT,
-    SYSTEM_PROMPT,
     build_patch_repair_prompt,
     build_repair_prompt,
     parse_plan,
+    system_prompt_for,
 )
 from .cad.selfcheck import check_part
 from .cad.render import render_views
@@ -444,6 +444,7 @@ def generate(req: GenerateRequest, request: Request) -> GenerateResponse:
     images = [image] if image else None
     required_features = [(has, message) for wants, has, message, _ in _FEATURE_CHECKS if wants(request_text)]
     requests_so_far = [m["content"] for m in history if m["role"] == "user"] + [request_text]
+    wording = " ".join(requests_so_far)
     review_notes = _review_notes(request_text)
 
     provider_used = None
@@ -461,7 +462,9 @@ def generate(req: GenerateRequest, request: Request) -> GenerateResponse:
     try:
         for attempt in range(1, MAX_REPAIR_ATTEMPTS + 1):
             try:
-                text, provider_used = router.generate(SYSTEM_PROMPT, messages, images=images, prefer=req.provider)
+                text, provider_used = router.generate(
+                    system_prompt_for(wording, code or ""), messages, images=images, prefer=req.provider
+                )
             except RouterExhaustedError as e:
                 logger.warning("attempt=%d all providers failed: %s", attempt, e)
                 return flagged or GenerateResponse(ok=False, code=code, error=e.user_message(), attempts=attempt)
