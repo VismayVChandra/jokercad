@@ -650,7 +650,9 @@ _COMPONENTS = {
         "holes": [(-39.0, -24.5), (19.0, -24.5), (-39.0, 24.5), (19.0, 24.5)],  # a 58 x 49 pattern
     },
     "arduino uno": {
-        "name": "Arduino Uno R3",
+        # Hole positions are from Arduino's published board drawing, less widely
+        # cross-checked than the Pi's: measure your own board before a tight print.
+        "name": "Arduino Uno R3 (verify the hole positions against your board)",
         "kind": "board",
         "length": 68.6,
         "width": 53.4,
