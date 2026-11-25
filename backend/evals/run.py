@@ -49,11 +49,18 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--limit", type=int, help="stop after this many cases")
     p.add_argument("--provider", help="ask this provider first (gemini, groq, ollama)")
     p.add_argument("--delay", type=float, help="seconds between live cases (default 12, for per-minute limits)")
+    p.add_argument(
+        "--strict",
+        action="store_true",
+        help="with --provider: use ONLY that provider, no fallback, so a result belongs to it and "
+        "no other provider's quota is spent",
+    )
     p.add_argument("--review", action="store_true", help="keep the post-build review on, as users get it")
     p.add_argument("--dry-run", action="store_true", help="use each case's reference solution instead of a model")
     p.add_argument("--yes", action="store_true", help="confirm a live run of more than a few cases")
     p.add_argument("--label", help="name for the results file")
     p.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="compare two saved runs and exit")
+    p.add_argument("--resume", metavar="FILE", help="carry on a saved run, skipping the cases it already has")
     return p.parse_args(argv)
 
 
@@ -86,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
         print("No cases match.")
         return 2
 
+    if args.strict and not args.provider:
+        print("--strict needs --provider, to say which one to use.")
+        return 2
+
     live = not args.dry_run
     if live and len(cases) > LIVE_CASES_WITHOUT_CONFIRMATION and not args.yes:
         print(
@@ -103,6 +114,13 @@ def main(argv: list[str] | None = None) -> int:
 
     from app.main import app, router
 
+    if args.strict and live:
+        try:
+            router.only(args.provider)
+        except ValueError as e:
+            print(e)
+            return 2
+
     current = {}
     if args.dry_run:
 
@@ -119,8 +137,26 @@ def main(argv: list[str] | None = None) -> int:
     headers = {"X-App-Password": os.environ["APP_PASSWORD"]} if os.environ.get("APP_PASSWORD") else {}
     delay = args.delay if args.delay is not None else (12.0 if live else 0.0)
 
-    results = []
-    print(f"{'case':<18}{'tier':<8}{'result':<8}{'tries':>6}{'secs':>7}  provider / detail")
+    # Saved after every case, not at the end: a live run costs quota and can take
+    # a quarter of an hour, so a crash or a timeout at case 19 must not lose 18.
+    RESULTS_DIR.mkdir(exist_ok=True)
+    meta = {"git": _git_sha(), "dry_run": args.dry_run, "review": args.review, "provider": args.provider}
+    if args.resume:
+        out = Path(args.resume)
+        results = json.loads(out.read_text(encoding="utf-8"))["results"]
+        done = {r["id"] for r in results}
+        cases = [c for c in cases if c.id not in done]
+        print(f"Resuming {out.name}: {len(done)} done, {len(cases)} to go", flush=True)
+    else:
+        results = []
+        label = args.label or ("dry-run" if args.dry_run else (args.provider or "auto"))
+        out = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{label}.json"
+
+    def save() -> None:
+        payload = {"meta": meta, "summary": summarise(results), "results": results}
+        out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    print(f"{'case':<18}{'tier':<8}{'result':<8}{'tries':>6}{'secs':>7}  provider / detail", flush=True)
     for n, case in enumerate(cases):
         current["case"] = case
         started = time.time()
@@ -146,26 +182,25 @@ def main(argv: list[str] | None = None) -> int:
             "provider": data.get("provider_used") or "",
             "seconds": round(seconds, 1),
             "failures": failures,
+            # What the model actually wrote and what it measured as, kept so a
+            # failure can be diagnosed without paying to reproduce it.
+            "code": data.get("code"),
+            "measured": data.get("measured"),
         }
         results.append(row)
+        save()
         detail = row["provider"] if passed else "; ".join(failures)[:90]
         print(
             f"{case.id:<18}{case.tier:<8}{'PASS' if passed else 'FAIL':<8}{row['attempts']:>6}"
-            f"{row['seconds']:>7}  {detail}"
+            f"{row['seconds']:>7}  {detail}",
+            flush=True,
         )
         if live and delay and n < len(cases) - 1:
             time.sleep(delay)
 
-    summary = summarise(results)
     print()
-    print("\n".join(format_summary(summary)))
-
-    RESULTS_DIR.mkdir(exist_ok=True)
-    label = args.label or ("dry-run" if args.dry_run else (args.provider or "auto"))
-    out = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{label}.json"
-    meta = {"git": _git_sha(), "dry_run": args.dry_run, "review": args.review, "provider": args.provider}
-    out.write_text(json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2), encoding="utf-8")
-    print(f"\nSaved {out.relative_to(HERE.parent)}")
+    print("\n".join(format_summary(summarise(results))))
+    print(f"\nSaved {out}", flush=True)
     return 0 if all(r["passed"] for r in results) or live else 1
 
 
