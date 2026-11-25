@@ -199,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         seconds = time.time() - started
 
         built = bool(data.get("ok"))
-        outcome = evaluate(case.expect, data.get("measured")) if built else None
+        extra = {"parts": data.get("parts"), "motion": data.get("motion")}
+        outcome = evaluate(case.expect, data.get("measured"), extra) if built else None
         passed = bool(outcome and outcome.passed)
         failures = outcome.failures if outcome else [str(data.get("error") or "did not build")[:300]]
         row = {
@@ -216,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
             "usage": data.get("usage"),
             "code": data.get("code"),
             "measured": data.get("measured"),
+            "parts": data.get("parts"),
+            "motion": data.get("motion"),
         }
         results.append(row)
         save()

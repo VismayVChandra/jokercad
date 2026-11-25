@@ -91,6 +91,38 @@ def test_size_at_least_allows_a_bigger_part_but_not_a_smaller_one():
     assert not evaluate(expect, measured(size=(85, 60, 30))).passed
 
 
+def test_an_assembly_must_come_as_separate_parts():
+    expect = {"parts_at_least": 2}
+    assert evaluate(expect, measured(), {"parts": ["base", "arm"]}).passed
+    one = evaluate(expect, measured(), {"parts": []})
+    assert not one.passed and "single solid" in one.failures[0]
+    assert not evaluate(expect, measured(), {"parts": ["only"]}).passed
+    assert not evaluate(expect, measured()).passed, "no extra information at all is a failure, not a pass"
+
+
+def test_a_mechanism_must_say_how_it_moves():
+    expect = {"motion": {"joints_at_least": 1}}
+    moves = {"motion": {"joints": [{"parts": ["base", "arm"], "pivot": [0, 0, 0]}]}}
+    assert evaluate(expect, measured(), moves).passed
+    for missing in (None, {}, {"motion": None}, {"motion": {"joints": []}}):
+        out = evaluate(expect, measured(), missing)
+        assert not out.passed and "how it moves" in out.failures[0], missing
+
+
+def test_a_lever_that_is_one_fused_solid_fails_its_case():
+    case = BY_ID["lever"]
+    fused = measured(size=(80, 30, 9.5))
+    out = evaluate(case.expect, fused, {"parts": [], "motion": None})
+    assert not out.passed and len(out.failures) == 2
+
+
+def test_the_lever_case_is_the_one_that_brings_the_mechanism_rules():
+    # What the case exists for: its prompt must bring the sections the diet moved.
+    from app.cad.prompts import sections_for
+
+    assert {"mechanisms", "clamp example"} <= set(sections_for(BY_ID["lever"].prompt))
+
+
 def test_an_invalid_solid_always_fails():
     assert not evaluate({}, measured(valid=False)).passed
 
@@ -108,7 +140,7 @@ def test_every_case_is_well_formed():
     for c in CASES:
         assert c.tier in {"easy", "medium", "hard"}, c.id
         assert c.prompt.strip() and c.reference.strip(), c.id
-        assert set(c.expect) <= {"size", "size_at_least", "holes", "pattern", "volume"}, c.id
+        assert set(c.expect) <= {"size", "size_at_least", "holes", "pattern", "volume", "parts_at_least", "motion"}, c.id
         assert c.expect, f"{c.id} expects nothing, so it could never fail"
 
 
@@ -124,7 +156,8 @@ def test_the_reference_satisfies_its_own_case(case):
 
     result = run_build123d_code(case.reference)
     assert result.ok, f"the reference for {case.id} did not build:\n{result.error}"
-    outcome = evaluate(case.expect, result.stats["measured"])
+    extra = {"parts": result.stats.get("assembly"), "motion": result.stats.get("motion")}
+    outcome = evaluate(case.expect, result.stats["measured"], extra)
     assert outcome.passed, f"{case.id}: " + "; ".join(outcome.failures)
 
 

@@ -19,6 +19,8 @@ Expectation keys (all optional; `valid` is always required):
                                   that spacing, mm (4 corners, or a grid's extent)
     volume   (low, high)          mm^3: tells a solid block from a hollow one
     size_at_least  (a, b, c)      each sorted dimension is at least this
+    parts_at_least n              built as at least n separate parts (an assembly)
+    motion   {"joints_at_least": n}   the code's `motion` dict names at least n joints
 """
 
 from dataclasses import dataclass, field
@@ -70,13 +72,35 @@ def _distinct(values: list[float], gap: float = 0.1) -> list[float]:
     return out
 
 
-def evaluate(expect: dict, measured: dict | None) -> Outcome:
-    """Compares a case's expectations with a part's measurements."""
+def evaluate(expect: dict, measured: dict | None, extra: dict | None = None) -> Outcome:
+    """Compares a case's expectations with a part's measurements.
+
+    `extra` carries what the build reported beyond the solid's geometry: "parts"
+    (the labels of an assembly's pieces) and "motion" (the animation setup), for
+    the cases that are mechanisms.
+    """
     if not measured:
         return Outcome(False, ["nothing was measured, so the part did not build"], 0)
 
     failures: list[str] = []
     checked = 0
+    extra = extra or {}
+
+    if "parts_at_least" in expect:
+        checked += 1
+        found = len(extra.get("parts") or [])
+        if found < expect["parts_at_least"]:
+            failures.append(
+                f"should be built as at least {expect['parts_at_least']} separate parts, "
+                f"found {found if found else 'a single solid'}"
+            )
+
+    if "motion" in expect:
+        checked += 1
+        joints = len(((extra.get("motion") or {}).get("joints")) or [])
+        need = expect["motion"].get("joints_at_least", 1)
+        if joints < need:
+            failures.append(f"should say how it moves (at least {need} joint(s) in `motion`), found {joints}")
 
     checked += 1
     if not measured.get("valid", False):

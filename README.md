@@ -328,9 +328,9 @@ put on `PYTHONPATH`.
 ### Evals
 
 The tests say the code is right; the evals say how often the AI is. `backend/evals/`
-holds 21 prompts across three tiers (easy, medium, hard), each with a
+holds 22 prompts across three tiers (easy, medium, hard), each with a
 human-written expectation (overall size, hole count and diameters, hole-pattern
-spacing, a volume range) and a **reference solution** that has to satisfy it on
+spacing, a volume range, and for the one mechanism, separate parts and a motion setup) and a **reference solution** that has to satisfy it on
 the real kernel — so a failing live run means the model got it wrong, not that
 the case was impossible. Scoring is arithmetic over kernel measurements, never
 a model, and ignores orientation.

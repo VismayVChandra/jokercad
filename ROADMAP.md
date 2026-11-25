@@ -27,15 +27,16 @@ that number rises, and none of them can make up for it being low.
 
 **Built.**
 
-- *An eval suite* (`backend/evals/`). 21 prompts in three tiers with
+- *An eval suite* (`backend/evals/`). 22 prompts in three tiers with
   human-written expectations, scored by arithmetic over kernel measurements.
   Each case ships a reference solution that must satisfy its own expectations on
   the real kernel, so a failing live run means the model was wrong rather than
   the case impossible. `python -m evals.run` reports built / passed / first-try
   by tier and saves runs for comparison. The dry run (reference solutions
-  standing in for the model) passes 21 of 21 through the real pipeline.
-  **No live baseline has been recorded yet** — it spends quota, so it is the
-  first thing to do with some, per provider.
+  standing in for the model) passes 22 of 22 through the real pipeline.
+  The one mechanism (`lever`: separate parts plus a `motion` setup) is the case
+  that brings the diet's mechanism rules, so the diet's biggest cut is measured.
+  Live baselines are partial: see the first item under Next.
 - *Tested building blocks* for shapes the model keeps getting subtly wrong:
   `lathe` (refuses the outlines that make invalid solids), `enclosure` and
   `enclosure_lid` (a lid that fits, measured), `polar_points`, `grid_points`,
@@ -73,7 +74,7 @@ that number rises, and none of them can make up for it being low.
 **Next, in order of leverage.**
 
 1. **Finish the live baselines** (`--provider gemini --strict`, then Groq) and
-   keep the numbers in this file. Gemini's first run ended at 17 of 21 when its
+   keep the numbers in this file. Gemini's first run ended at 17 of 21 (before `lever` existed) when its
    daily allowance ran out; the Pi, Arduino, NEMA and vase cases are unmeasured.
    Spread runs over days: both free tiers run out, and the live site shares them.
    Everything after this is a change to be judged against these numbers.
@@ -87,9 +88,11 @@ that number rises, and none of them can make up for it being low.
    a request which can use one gets it. Run the same cases twice, once with
    `PROMPT_DIET=0` (everything, as before) and once as shipped, and `--compare`
    them: no drop in pass rate, and the tokens column should fall by about 35%.
-   The suite has *no assembly case*, and the mechanism rules and clamp example are
-   the biggest piece the diet moves (~1,170 tokens), so add one first. Only then
-   consider the same treatment for the standard-parts and cheat-sheet sections.
+   The mechanism rules and clamp example are the biggest piece the diet moves
+   (~1,170 tokens) and only the `lever` case exercises them: read that row first.
+   One case is thin evidence for it; add a second mechanism (a slide, a linkage)
+   before trusting a pass. Only then consider the same treatment for the
+   standard-parts and cheat-sheet sections.
 4. **Flange guard: measured, fixed once, watch it.** The live baseline showed it
    costing a retry on `round-flange` (refused for a missing `flange_*` variable
    on a part that *is* a flange), so it now stands aside when the prompt opens

@@ -445,6 +445,64 @@ result = plate.part
 ])
 """,
     ),
+    # The only case that is a mechanism. The prompt-diet sections that matter most
+    # (the mechanism rules and the clamp example, ~1,170 tokens) are sent only to
+    # requests like this one, so without it the diet's biggest cut would go
+    # unmeasured. Expectations are what the words ask for: more than one part,
+    # the arm clear of the base's height, and a motion setup the viewer can drive.
+    # Nothing here dictates how the model builds it, and the prompt deliberately
+    # isn't the clamp example's two arms on two pins.
+    Case(
+        id="lever",
+        tier="hard",
+        prompt=(
+            "A pivoting lever: a base plate 60 mm long, 30 mm wide and 5 mm thick with a 6 mm pin standing "
+            "up from the middle of it, and a lever arm 80 mm long, 12 mm wide and 4 mm thick that turns on "
+            "the pin. Make the arm a separate part from the base, with its hole a sliding fit on the pin, "
+            "and set it up so I can swing it."
+        ),
+        expect={
+            "size_at_least": (80, 30, 9),  # the arm is the longest thing; it rides on the plate, 5 + 4 mm
+            "parts_at_least": 2,
+            "motion": {"joints_at_least": 1},
+        },
+        reference=H
+        + """base_length = 60.0  # mm
+base_width = 30.0  # mm
+base_thickness = 5.0  # mm
+pin_diameter = 6.0  # mm
+arm_length = 80.0  # mm
+arm_width = 12.0  # mm
+arm_thickness = 4.0  # mm
+clearance = 0.3  # mm, sliding fit
+
+arm_z = base_thickness + clearance
+pin_height = arm_z + arm_thickness + 1.0
+cut_length = 4 * pin_height
+
+with BuildPart() as base:
+    Box(base_length, base_width, base_thickness, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    Cylinder(pin_diameter / 2, pin_height, align=(Align.CENTER, Align.CENTER, Align.MIN))
+base_part = base.part
+base_part.label = "base"
+
+with BuildPart() as arm:
+    with Locations((arm_length / 2 - arm_width / 2, 0, 0)):
+        Box(arm_length, arm_width, arm_thickness, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    Cylinder((pin_diameter + clearance) / 2, cut_length, mode=Mode.SUBTRACT)
+arm_part = Pos(0, 0, arm_z) * arm.part
+arm_part.label = "arm"
+
+result = Compound(label="lever", children=[base_part, arm_part])
+
+motion = {
+    "ground": "base",
+    "joints": [{"parts": ("base", "arm"), "pivot": (0, 0), "drive": 1}],
+    "attached": [],
+    "range": (-45, 45),
+}
+""",
+    ),
 ]
 
 BY_ID = {c.id: c for c in CASES}
