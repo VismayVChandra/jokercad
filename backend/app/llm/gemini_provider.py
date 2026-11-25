@@ -5,7 +5,10 @@ import time
 import requests
 
 from . import usage
-from .base import LLMProvider, ProviderError, first_answer, model_chain
+from .base import ChainTimeUp, LLMProvider, ProviderError, first_answer, model_chain
+
+# A model asked with less time than this would only be cut off, so it isn't asked.
+MIN_ATTEMPT_SECONDS = 8.0
 
 _API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
@@ -40,6 +43,8 @@ class GeminiProvider(LLMProvider):
         # the setting off, for models that don't support a thinking level.
         self.thinking_level = os.getenv("GEMINI_THINKING_LEVEL", "low")
         self.timeout = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "60"))
+        # The most time one request spends across all the models above.
+        self.chain_seconds = float(os.getenv("GEMINI_CHAIN_SECONDS", "90"))
         # Gemini's context runs to hundreds of thousands of tokens, so a whole
         # generated script fits easily. Capped well below that anyway: the free
         # tier limits requests per minute, and a huge prompt is slow to read.
@@ -70,9 +75,20 @@ class GeminiProvider(LLMProvider):
             "generationConfig": config,
         }
         kind = "review" if review else "generate"
-        return first_answer(self.models, lambda model, _: self._call(model, body, kind))
+        began = time.time()
 
-    def _call(self, model: str, body: dict, kind: str = "generate") -> str:
+        def ask(model: str, _is_last: bool) -> str:
+            # One request gets a fixed amount of time for the whole chain, not a
+            # full timeout per model. A user shouldn't wait several minutes on
+            # Gemini when Groq could answer in seconds.
+            left = self.chain_seconds - (time.time() - began)
+            if left < MIN_ATTEMPT_SECONDS:
+                raise ChainTimeUp(f"Gemini timed out: no time left to try {model} (gave {self.chain_seconds:.0f}s)")
+            return self._call(model, body, kind, timeout=min(self.timeout, left))
+
+        return first_answer(self.models, ask)
+
+    def _call(self, model: str, body: dict, kind: str = "generate", timeout: float | None = None) -> str:
         started = time.time()
 
         def failed() -> None:
@@ -84,7 +100,7 @@ class GeminiProvider(LLMProvider):
                 _API_URL.format(model=model),
                 json=body,
                 headers={"x-goog-api-key": self.api_key},
-                timeout=self.timeout,
+                timeout=timeout or self.timeout,
             )
         except requests.RequestException as e:
             failed()

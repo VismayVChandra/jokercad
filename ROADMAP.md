@@ -49,6 +49,14 @@ that number rises, and none of them can make up for it being low.
   (`usage`), logged one line per request; the eval runner and `python -m
   evals.tokens` report it. Reasoning is counted as output because that is how
   quota is metered. Not yet covered: `/api/plan`.
+- *A dead Gemini model no longer costs a user two minutes.* Counting calls had
+  shown the primary out of quota and the next two models each hanging 60 s. A
+  model that just failed in a lasting way (daily allowance, with the provider's
+  own retry time; a timeout; overloaded; gone) is now set aside until then, for
+  Groq's models too, so the next request skips it. And one Gemini request has a
+  fixed 90 s (`GEMINI_CHAIN_SECONDS`) for the whole chain, after which the router
+  moves on to Groq. State is per process, so each warm serverless instance learns
+  for itself. Not yet seen against the live API.
 - *Two false failures removed*, found by the first live baseline (17 of the first
   17 cases passed, 15 on the first try): the self-check no longer fails a
   bracket's material thickness against its bounding box, and sums hole patterns
@@ -61,43 +69,36 @@ that number rises, and none of them can make up for it being low.
    daily allowance ran out; the Pi, Arduino, NEMA and vase cases are unmeasured.
    Spread runs over days: both free tiers run out, and the live site shares them.
    Everything after this is a change to be judged against these numbers.
-2. **A dead Gemini model shouldn't cost two minutes.** Counting calls showed it:
-   with the primary model out of quota, the next two fallbacks each hung for the
-   full 60-second timeout before the fifth answered. Gemini meters each model
-   separately, so some are still usable when one is not, but the order of the
-   chain makes a user wait on the ones that hang. Candidates: a short timeout for
-   fallbacks, remembering a model that timed out for a few minutes, or asking
-   more than one at once. Worth fixing before anything that adds more calls.
-3. **Cheap first, escalate on a failed check.** Let Groq draft and have Gemini
+2. **Cheap first, escalate on a failed check.** Let Groq draft and have Gemini
    repair, as edits, only when the deterministic checks fail. Simple requests then
    never use Gemini. Judge it with the evals and the token counts: it only saves
    anything if Gemini is *not called*, because a Gemini call that reads the
    whole draft still costs a request.
-4. **A prompt diet.** Roughly 1,500 of the 5,100 tokens are sections most
+3. **A prompt diet.** Roughly 1,500 of the 5,100 tokens are sections most
    requests never use: an assembly example (~600), the organic-shapes guidance
    (~500), a flanged-housing example (~230) and a hand-revolved pulley example
    (~150, now partly superseded by `lathe`). Moving them behind the same
    per-request selection the new helpers use would cut a typical request by a
    quarter. It changes how the model behaves, so it is gated on the eval: no
    drop in pass rate on a live run.
-5. **Flange guard: measured, fixed once, watch it.** The live baseline showed it
+4. **Flange guard: measured, fixed once, watch it.** The live baseline showed it
    costing a retry on `round-flange` (refused for a missing `flange_*` variable
    on a part that *is* a flange), so it now stands aside when the prompt opens
    with the flange as the thing being made. `spool`, where the flanges really
    are wider than a body, passed first try with the guard on. The rule is still
    a heuristic over wording; re-check these two cases whenever it changes.
-6. **More blocks, chosen by what the eval shows failing** rather than by
+5. **More blocks, chosen by what the eval shows failing** rather than by
    guesswork: hinge, snap fit, threads, text, a swept tube with bends (a sweep
    whose profile is wider than its bend is the same self-intersection `lathe`
    now refuses), more components. Component data must come from datasheets, and
    phones vary too much to include without a source per model.
-7. **Mend an invalid solid before spending an LLM call on it.** OpenCascade has
+6. **Mend an invalid solid before spending an LLM call on it.** OpenCascade has
    shape-fixing tools. Whether they rescue the self-intersecting cases is
    untested; the failure message now names the malformed faces and where they
    are, which is what a fix needs.
-8. **Grow the suite** from 21 toward 60, with multi-turn edits ("make the holes
+7. **Grow the suite** from 21 toward 60, with multi-turn edits ("make the holes
    5 mm"), photo input and assemblies, and add real failures as cases.
-9. **Candidate to pull forward from Phase 5:** asking before building. Most of
+8. **Candidate to pull forward from Phase 5:** asking before building. Most of
    a bad first answer starts with an assumption nobody confirmed.
 
 ---
