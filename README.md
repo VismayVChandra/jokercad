@@ -41,7 +41,11 @@ Without Gemini, a text-only check of the code and measurements runs instead.
   measured (hole count and diameters, overall extents, symmetry, validity) and
   compared with that intent. A mismatch is fed back as a specific diagnostic and
   repaired before you see it; anything that can't be measured is marked "not
-  checked" rather than counted as a pass (`backend/app/cad/selfcheck.py`).
+  checked" rather than counted as a pass (`backend/app/cad/selfcheck.py`). A
+  declared thickness is held to the part's overall size only for a plate or disc;
+  for a bracket or a box it is the thickness of the material, which a bounding
+  box can't show, so it is marked "not checked" instead of failing a correct
+  part. Hole patterns that share a diameter are added up and checked together.
 - **Geometry inspector**: exact values from the kernel — volume, surface area,
   bounding box, face/edge/vertex counts, validity, and every hole and boss with
   its diameter, depth and position. None of it is derived from the on-screen mesh.
@@ -340,8 +344,33 @@ python -m evals.run --provider gemini --yes
 python -m evals.run --compare evals/results/before.json evals/results/after.json
 ```
 
-A live run spends free-tier quota (about 4,000 tokens a generation on Groq,
-more per repair), so it asks for `--yes` past five cases and turns the
+### Where the tokens go
+
+The free tiers are metered in tokens, per model, so the app counts them. Every
+provider's API reports exact counts with its answer; each call records them
+(`backend/app/llm/usage.py`), and a generate response carries the request's
+total as `usage`: tokens in and out, split by provider, model and kind
+(generation or review), with refused calls counted as requests but not as
+tokens. The server log gets one line per request, e.g.
+`usage: 8,400 tokens over 2 call(s): gemini/gemini-3.6-flash 2 call(s) 6,100 in + 2,300 out`.
+Reasoning counts as output, because that is how Groq and Gemini both meter it
+and so what the quota actually loses: a one-word reply cost 55 output tokens on
+Groq, 45 of them reasoning, and 130 on Gemini, 129 of them reasoning. A count the
+provider doesn't report is estimated (characters / 4) and marked as such.
+
+```bash
+cd backend
+python -m evals.tokens                      # free: the prompt by section, and each case's input
+python -m evals.tokens --calibrate FILE     # compare that estimate with a live run's real counts
+```
+
+A live eval prints each case's tokens and the run's totals by model, including
+what share was input, and `--compare` shows tokens per case before and after.
+Not yet counted: `/api/plan`, which also calls a model.
+
+A live run spends free-tier quota (the fixed instructions alone are about 5,100
+tokens of input on every call, and each repair is another call; the run's own
+totals say what it actually cost), so it asks for `--yes` past five cases and turns the
 post-build review off unless you pass `--review`. It reports built, passed and
 **first try** — passed with no repair, which is the number that costs quota —
 by tier, and saves the run so a change to a prompt or model can be compared with

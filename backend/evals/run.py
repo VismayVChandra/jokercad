@@ -8,9 +8,10 @@ Run it from the backend folder:
     python -m evals.run --provider gemini --yes   everything, on one provider
     python -m evals.run --compare results/a.json results/b.json
 
-A live run spends your free-tier quota: each generation is roughly 4,000 tokens
-on Groq (which allows 200,000 a day, shared with anything else using the key),
-and a repair costs another. It asks for --yes before running more than a handful
+A live run spends your free-tier quota: every call carries the ~5,100-token
+instructions, Groq allows about 200,000 tokens a day (shared with anything else
+using the key), and a repair is another call. The run reports what it actually
+cost, per case and by model. It asks for --yes before running more than a handful
 of cases so a stray command can't use a day's allowance. Review calls are off by
 default, because what is being measured is the first answer; --review turns them
 on to measure the pipeline as users get it.
@@ -61,6 +62,8 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--label", help="name for the results file")
     p.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="compare two saved runs and exit")
     p.add_argument("--resume", metavar="FILE", help="carry on a saved run, skipping the cases it already has")
+    p.add_argument("--show", metavar="FILE", help="print a saved run's failures, with the code the model wrote, and exit")
+    p.add_argument("--lines", type=int, default=40, help="with --show: how many lines of code to print per failure")
     return p.parse_args(argv)
 
 
@@ -71,10 +74,35 @@ def _load(path: str) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     args = _parse(sys.argv[1:] if argv is None else argv)
 
-    from evals.report import compare, format_summary, summarise
+    from evals.report import compare, format_summary, format_usage, summarise
 
     if args.compare:
         print("\n".join(compare(_load(args.compare[0]), _load(args.compare[1]))))
+        return 0
+
+    if args.show:
+        from evals.cases import BY_ID
+
+        rows = _load(args.show)
+        bad = [r for r in rows if not r["passed"]]
+        print("\n".join(format_summary(summarise(rows))))
+        for line in format_usage(rows):
+            print(line)
+        for r in bad:
+            print(f"\n=== {r['id']} ({r['tier']}): tries={r['attempts']} provider={r['provider'] or '-'}")
+            print("prompt:  ", BY_ID[r["id"]].prompt if r["id"] in BY_ID else "?")
+            for f in r["failures"]:
+                print("failed:  ", f)
+            m = r.get("measured")
+            if m:
+                print("measured:", [round(v, 2) for v in m.get("size", [])], f"vol={m.get('volume', 0):,.0f}",
+                      "holes=" + str([(h["kind"][0], h["diameter"]) for h in m.get("holes", [])][:12]))
+            code = (r.get("code") or "").splitlines()
+            if code:
+                print(f"code ({len(code)} lines, first {min(len(code), args.lines)}):")
+                print("\n".join("    " + line for line in code[: args.lines]))
+        if not bad:
+            print("\nNo failures.")
         return 0
 
     from evals.cases import CASES
@@ -100,8 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     live = not args.dry_run
     if live and len(cases) > LIVE_CASES_WITHOUT_CONFIRMATION and not args.yes:
         print(
-            f"That is {len(cases)} live generations, each roughly 4,000 tokens of your free-tier quota\n"
-            f"(more when a repair is needed). Add --yes to go ahead, or narrow it with --tier / --limit."
+            f"That is {len(cases)} live generations, each sending the ~5,100-token instructions plus the reply,\n"
+            f"from your free-tier quota (more when a repair is needed). Add --yes to go ahead, or narrow it "
+            f"with --tier / --limit."
         )
         return 2
 
@@ -156,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         payload = {"meta": meta, "summary": summarise(results), "results": results}
         out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    print(f"{'case':<18}{'tier':<8}{'result':<8}{'tries':>6}{'secs':>7}  provider / detail", flush=True)
+    print(f"{'case':<18}{'tier':<8}{'result':<8}{'tries':>6}{'secs':>7}{'tokens':>9}  provider / detail", flush=True)
     for n, case in enumerate(cases):
         current["case"] = case
         started = time.time()
@@ -184,15 +213,17 @@ def main(argv: list[str] | None = None) -> int:
             "failures": failures,
             # What the model actually wrote and what it measured as, kept so a
             # failure can be diagnosed without paying to reproduce it.
+            "usage": data.get("usage"),
             "code": data.get("code"),
             "measured": data.get("measured"),
         }
         results.append(row)
         save()
         detail = row["provider"] if passed else "; ".join(failures)[:90]
+        spent = (row["usage"] or {}).get("total")
         print(
             f"{case.id:<18}{case.tier:<8}{'PASS' if passed else 'FAIL':<8}{row['attempts']:>6}"
-            f"{row['seconds']:>7}  {detail}",
+            f"{row['seconds']:>7}{(format(spent, ',') if spent else '-'):>9}  {detail}",
             flush=True,
         )
         if live and delay and n < len(cases) - 1:
@@ -200,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     print("\n".join(format_summary(summarise(results))))
+    for line in format_usage(results):
+        print(line)
     print(f"\nSaved {out}", flush=True)
     return 0 if all(r["passed"] for r in results) or live else 1
 

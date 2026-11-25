@@ -64,3 +64,77 @@ def test_compare_says_so_when_nothing_changed():
 
 def test_compare_with_nothing_in_common_does_not_crash():
     assert "nothing to compare" in compare([row("a")], [row("b")])[0]
+
+
+# --- what a run cost ---------------------------------------------------------------------
+
+
+def with_usage(r, total=10000, prompt=8000, model="gemini/flash", calls=1, thinking=0):
+    out = total - prompt
+    r["usage"] = {
+        "calls": calls, "failed": 0, "prompt": prompt, "output": out, "thinking": thinking, "total": total,
+        "estimated": False,
+        "by_model": {model: {"calls": calls, "failed": 0, "prompt": prompt, "output": out, "thinking": thinking, "total": total}},
+    }
+    return r
+
+
+def test_usage_adds_up_across_cases_and_models():
+    from evals.report import usage_summary
+
+    u = usage_summary([
+        with_usage(row("a"), total=10000, prompt=8000),
+        with_usage(row("b"), total=6000, prompt=5000, model="groq/big"),
+        row("c"),  # a case with no usage is skipped, not counted as zero calls
+    ])
+    assert (u["total"], u["prompt"], u["calls"]) == (16000, 13000, 2)
+    assert set(u["by_model"]) == {"gemini/flash", "groq/big"}
+
+
+def test_a_run_with_no_usage_has_none_so_old_result_files_still_load():
+    from evals.report import format_usage, usage_summary
+
+    assert usage_summary([row("a"), row("b")]) is None
+    assert format_usage([row("a")]) == []
+
+
+def test_the_usage_lines_give_cost_per_case_per_pass_and_the_input_share():
+    from evals.report import format_usage
+
+    text = "\n".join(format_usage([
+        with_usage(row("a"), total=10000, prompt=8000, thinking=500),
+        with_usage(row("b", passed=False), total=6000, prompt=5000),
+    ]))
+    assert "16,000" in text and "8,000 per case" in text
+    assert "16,000 per passing case" in text  # one case passed and the whole run's tokens paid for it
+    assert "81% of it was input" in text
+    assert "500 of the output was reasoning" in text
+
+
+def test_the_model_that_cost_the_most_is_listed_first():
+    from evals.report import format_usage
+
+    lines = format_usage([
+        with_usage(row("a"), total=1000, prompt=800, model="groq/small"),
+        with_usage(row("b"), total=9000, prompt=7000, model="gemini/flash"),
+    ])
+    assert "gemini/flash" in lines[2] and "groq/small" in lines[3]
+
+
+def test_estimated_figures_are_flagged_in_the_summary():
+    from evals.report import format_usage
+
+    r = with_usage(row("a"))
+    r["usage"]["estimated"] = True
+    assert "estimated" in format_usage([r])[0]
+
+
+def test_compare_shows_tokens_per_case_when_both_runs_counted_them():
+    before = [with_usage(row("a"), total=10000), with_usage(row("b"), total=10000)]
+    after = [with_usage(row("a"), total=6000), with_usage(row("b"), total=6000)]
+    assert "tokens per case  10,000 -> 6,000" in "\n".join(compare(before, after))
+
+
+def test_compare_with_an_uncounted_run_just_leaves_tokens_out():
+    text = "\n".join(compare([row("a")], [with_usage(row("a"))]))
+    assert "tokens per case" not in text and "cases in common" in text

@@ -70,6 +70,9 @@ def compare(before: list[dict], after: list[dict]) -> list[str]:
         f"  first try  {percent(sa['first_try'], sa['n'])} -> {percent(sb['first_try'], sb['n'])}",
         f"  LLM calls  {sa['attempts']} -> {sb['attempts']}",
     ]
+    ua, ub = usage_summary([a[i] for i in shared]), usage_summary([b[i] for i in shared])
+    if ua and ub:
+        lines.append(f"  tokens per case  {ua['total'] // len(shared):,} -> {ub['total'] // len(shared):,}")
     fixed = [i for i in shared if not a[i]["passed"] and b[i]["passed"]]
     broke = [i for i in shared if a[i]["passed"] and not b[i]["passed"]]
     if fixed:
@@ -78,4 +81,48 @@ def compare(before: list[dict], after: list[dict]) -> list[str]:
         lines.append("  NO LONGER passing: " + ", ".join(broke))
     if not fixed and not broke:
         lines.append("  no case changed result")
+    return lines
+
+
+# --- what a run cost ---------------------------------------------------------------------
+
+
+def usage_summary(results: list[dict]) -> dict | None:
+    """Tokens for a whole run, overall and by model, from the usage each row carries.
+
+    None when no row has any (a dry run, or a file saved before this was counted),
+    so old results still load and compare.
+    """
+    rows = [r["usage"] for r in results if r.get("usage")]
+    if not rows:
+        return None
+    keys = ("calls", "failed", "prompt", "output", "thinking", "total")
+    overall = dict.fromkeys(keys, 0)
+    by_model: dict[str, dict] = {}
+    for u in rows:
+        for k in keys:
+            overall[k] += u.get(k, 0)
+        for name, b in (u.get("by_model") or {}).items():
+            agg = by_model.setdefault(name, dict.fromkeys(keys, 0))
+            for k in keys:
+                agg[k] += b.get(k, 0)
+    return {**overall, "by_model": by_model, "estimated": any(u.get("estimated") for u in rows)}
+
+
+def format_usage(results: list[dict]) -> list[str]:
+    u = usage_summary(results)
+    if not u:
+        return []
+    cases = len(results)
+    passed = sum(1 for r in results if r["passed"])
+    per_pass = f", {u['total'] // passed:,} per passing case" if passed else ""
+    note = " (some figures estimated)" if u["estimated"] else ""
+    lines = [
+        f"tokens{note}: {u['total']:,} over {u['calls']} call(s), {u['failed']} refused "
+        f"= {u['total'] // cases:,} per case{per_pass}",
+        f"  {percent(u['prompt'], u['total'])} of it was input ({u['prompt']:,} in, {u['output']:,} out, "
+        f"{u['thinking']:,} of the output was reasoning)",
+    ]
+    for name, b in sorted(u["by_model"].items(), key=lambda kv: -kv[1]["total"]):
+        lines.append(f"  {name}: {b['calls']} call(s), {b['prompt']:,} in + {b['output']:,} out = {b['total']:,}")
     return lines

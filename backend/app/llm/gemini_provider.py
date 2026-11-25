@@ -1,8 +1,10 @@
 import base64
 import os
+import time
 
 import requests
 
+from . import usage
 from .base import LLMProvider, ProviderError, first_answer, model_chain
 
 _API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -67,9 +69,16 @@ class GeminiProvider(LLMProvider):
             "contents": contents,
             "generationConfig": config,
         }
-        return first_answer(self.models, lambda model, _: self._call(model, body))
+        kind = "review" if review else "generate"
+        return first_answer(self.models, lambda model, _: self._call(model, body, kind))
 
-    def _call(self, model: str, body: dict) -> str:
+    def _call(self, model: str, body: dict, kind: str = "generate") -> str:
+        started = time.time()
+
+        def failed() -> None:
+            # A refused call still counted as a request, so it is recorded, with no tokens.
+            usage.record(usage.Call("gemini", model, kind, seconds=time.time() - started, ok=False))
+
         try:
             resp = requests.post(
                 _API_URL.format(model=model),
@@ -78,13 +87,39 @@ class GeminiProvider(LLMProvider):
                 timeout=self.timeout,
             )
         except requests.RequestException as e:
+            failed()
             raise ProviderError(f"Gemini request failed ({model}): {e}")
 
         if resp.status_code != 200:
+            failed()
             raise ProviderError(f"Gemini returned {resp.status_code} ({model}): {resp.text[:600]}")
 
         try:
-            parts = resp.json()["candidates"][0]["content"]["parts"]
-            return "".join(p.get("text", "") for p in parts)
+            data = resp.json()
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(p.get("text", "") for p in parts)
         except (KeyError, IndexError, ValueError) as e:
+            failed()
             raise ProviderError(f"Unexpected Gemini response shape ({model}): {e}")
+
+        # Gemini keeps its reasoning out of the answer but still meters it, so
+        # "output" is the answer plus the thinking: what the quota actually loses.
+        meta = data.get("usageMetadata") or {}
+        thinking = usage.count(meta.get("thoughtsTokenCount"))
+        prompt = usage.count(meta.get("promptTokenCount"))
+        output = usage.count(meta.get("candidatesTokenCount")) + thinking
+        reported = bool(meta) and (prompt or output)
+        if not reported:
+            prompt = usage.estimate(_request_text(body))
+            output = usage.estimate(text)
+        usage.record(
+            usage.Call("gemini", model, kind, prompt, output, thinking, time.time() - started, estimated=not reported)
+        )
+        return text
+
+
+def _request_text(body: dict) -> str:
+    """The text the request carried, for estimating when Gemini reports no count."""
+    texts = [p.get("text", "") for c in body.get("contents", []) for p in c.get("parts", []) if isinstance(p, dict)]
+    system = [p.get("text", "") for p in (body.get("system_instruction") or {}).get("parts", [])]
+    return "".join(system + texts)

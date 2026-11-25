@@ -1,6 +1,7 @@
 import os
 import time
 
+from . import usage
 from .base import LLMProvider, ProviderError, first_answer, model_chain
 
 # Seconds to wait before each retry after a per-minute rate limit (429). Groq's
@@ -40,7 +41,7 @@ class GroqProvider(LLMProvider):
         request = [{"role": "system", "content": system_prompt}, *messages]
 
         if review:
-            content, _ = self._complete(client, self.review_model, request, patient=False, low_effort=False)
+            content, _ = self._complete(client, self.review_model, request, patient=False, low_effort=False, kind="review")
             return content
 
         # Only the last model waits out a per-minute limit; before that,
@@ -55,23 +56,47 @@ class GroqProvider(LLMProvider):
             content, _ = self._complete(client, model, request, patient, low_effort=True)
         return content
 
-    def _complete(self, client, model: str, request: list[dict], patient: bool, low_effort: bool) -> tuple[str, str]:
+    def _complete(
+        self, client, model: str, request: list[dict], patient: bool, low_effort: bool, kind: str = "generate"
+    ) -> tuple[str, str]:
         from groq import RateLimitError
 
         extra = {"extra_body": {"reasoning_effort": "low"}} if low_effort else {}
         last_error = None
         for wait in (0, *(_RATE_LIMIT_WAITS if patient else ())):
             time.sleep(wait)
+            started = time.time()
             try:
                 resp = client.chat.completions.create(model=model, messages=request, temperature=0.2, **extra)
                 choice = resp.choices[0]
-                return choice.message.content or "", choice.finish_reason
+                content = choice.message.content or ""
+                self._record(model, kind, started, request, content, resp)
+                return content, choice.finish_reason
             except RateLimitError as e:
+                # A refused call still counted as a request, so it is recorded, with no tokens.
+                usage.record(usage.Call("groq", model, kind, seconds=time.time() - started, ok=False))
                 if "per day" in str(e).lower():
                     # A daily allowance won't free up within seconds.
                     raise ProviderError(f"Groq call failed ({model}): {e}")
                 last_error = e
             except Exception as e:
+                usage.record(usage.Call("groq", model, kind, seconds=time.time() - started, ok=False))
                 # Includes 413 "request too large", which waiting can't fix.
                 raise ProviderError(f"Groq call failed ({model}): {e}")
         raise ProviderError(f"Groq call failed ({model}): {last_error}")
+
+    @staticmethod
+    def _record(model: str, kind: str, started: float, request: list[dict], content: str, resp) -> None:
+        """Counts the call from what Groq reported, or estimates when it reported nothing.
+
+        completion_tokens already includes the reasoning gpt-oss does before it
+        answers, which is how Groq meters it; reasoning_tokens is the share of that."""
+        u = getattr(resp, "usage", None)
+        prompt, output = usage.count(getattr(u, "prompt_tokens", 0)), usage.count(getattr(u, "completion_tokens", 0))
+        thinking = usage.count(getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", 0))
+        estimated = not (prompt or output)
+        if estimated:
+            prompt, output = usage.estimate(*(m["content"] for m in request)), usage.estimate(content)
+        usage.record(
+            usage.Call("groq", model, kind, prompt, output, thinking, time.time() - started, estimated=estimated)
+        )
