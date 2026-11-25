@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.cad.prompts import SYSTEM_PROMPT
+from app.cad.prompts import FULL_SYSTEM_PROMPT as SYSTEM_PROMPT
 from evals.tokens import calibration, estimate, prompt_sections
 
 

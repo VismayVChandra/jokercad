@@ -67,19 +67,21 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")  # the prompt's headings contain em dashes
 
     sys.path.insert(0, str(HERE.parent))
-    from app.cad.prompts import SYSTEM_PROMPT, system_prompt_for
+    from app.cad.prompts import FULL_SYSTEM_PROMPT, SYSTEM_PROMPT, system_prompt_for
     from evals.cases import CASES
 
-    base = estimate(SYSTEM_PROMPT)
-    print(f"The instructions sent with every request: about {base:,} tokens")
-    for title, tokens in prompt_sections(SYSTEM_PROMPT)[:10]:
-        print(f"  {tokens:>5,}  {100 * tokens / base:>3.0f}%  {title}")
+    base, full = estimate(SYSTEM_PROMPT), estimate(FULL_SYSTEM_PROMPT)
+    print(f"The instructions sent with every request: about {base:,} tokens "
+          f"({full:,} with every optional section; PROMPT_DIET=0 sends all of them)")
+    print("The whole prompt, by section:")
+    for title, tokens in prompt_sections(FULL_SYSTEM_PROMPT)[:12]:
+        print(f"  {tokens:>5,}  {100 * tokens / full:>3.0f}%  {title}")
 
     per_case = {c.id: estimate(system_prompt_for(c.prompt)) + estimate(c.prompt) for c in CASES}
     extra = [estimate(system_prompt_for(c.prompt)) - base for c in CASES]
     print(f"\nAn eval prompt's input: {min(per_case.values()):,} to {max(per_case.values()):,} tokens "
           f"(mean {sum(per_case.values()) // len(per_case):,}); "
-          f"{sum(1 for e in extra if e == 0)} of {len(CASES)} pay for no helper documentation")
+          f"{sum(1 for e in extra if e == 0)} of {len(CASES)} pay for nothing beyond the basics")
     room = GROQ_TOKENS_PER_MINUTE - sum(per_case.values()) // len(per_case)
     print(f"On Groq's {GROQ_TOKENS_PER_MINUTE:,} a minute that leaves about {room:,} tokens for the reply, and for "
           f"anything else in the same minute; a second request inside that minute is rate-limited and has to wait.")

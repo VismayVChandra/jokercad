@@ -22,7 +22,7 @@ but the number itself comes from code that can be tested.
 a design tool can *do*. The goal — describe a product, get it designed — is
 limited by something earlier: how often the first answer is right. A free-tier
 model writes about 3,000 tokens a reply, and the system prompt alone is about
-5,100 tokens against Groq's 8,000 a minute. Every later phase is worth more as
+5,100 tokens (now ~3,300 for a typical request) against Groq's 8,000 a minute. Every later phase is worth more as
 that number rises, and none of them can make up for it being low.
 
 **Built.**
@@ -57,6 +57,14 @@ that number rises, and none of them can make up for it being low.
   fixed 90 s (`GEMINI_CHAIN_SECONDS`) for the whole chain, after which the router
   moves on to Groq. State is per process, so each warm serverless instance learns
   for itself. Not yet seen against the live API.
+- *A prompt diet.* The 5,100-token instructions are now pieces: ~3,040 tokens
+  go to every request, and the mechanism rules and clamp example, the organic-shape
+  notes, the gear notes and example, and the flanged-housing and pulley examples
+  (~2,100 together) are added only when the request's words, anywhere in the
+  conversation, or the code so far call for them. A typical eval prompt went from
+  ~5,270 to ~3,300 input tokens, which also brings a request under Groq's 5,000
+  budget. Matching is generous (a false match costs a few hundred tokens);
+  `PROMPT_DIET=0` sends everything. Not yet measured live; see the next list.
 - *Two false failures removed*, found by the first live baseline (17 of the first
   17 cases passed, 15 on the first try): the self-check no longer fails a
   bracket's material thickness against its bounding box, and sums hole patterns
@@ -74,13 +82,14 @@ that number rises, and none of them can make up for it being low.
    never use Gemini. Judge it with the evals and the token counts: it only saves
    anything if Gemini is *not called*, because a Gemini call that reads the
    whole draft still costs a request.
-3. **A prompt diet.** Roughly 1,500 of the 5,100 tokens are sections most
-   requests never use: an assembly example (~600), the organic-shapes guidance
-   (~500), a flanged-housing example (~230) and a hand-revolved pulley example
-   (~150, now partly superseded by `lathe`). Moving them behind the same
-   per-request selection the new helpers use would cut a typical request by a
-   quarter. It changes how the model behaves, so it is gated on the eval: no
-   drop in pass rate on a live run.
+3. **Judge the prompt diet, then widen it.** It is built (below) but unmeasured:
+   nothing here can see whether the model does worse without a section, only that
+   a request which can use one gets it. Run the same cases twice, once with
+   `PROMPT_DIET=0` (everything, as before) and once as shipped, and `--compare`
+   them: no drop in pass rate, and the tokens column should fall by about 35%.
+   The suite has *no assembly case*, and the mechanism rules and clamp example are
+   the biggest piece the diet moves (~1,170 tokens), so add one first. Only then
+   consider the same treatment for the standard-parts and cheat-sheet sections.
 4. **Flange guard: measured, fixed once, watch it.** The live baseline showed it
    costing a retry on `round-flange` (refused for a missing `flange_*` variable
    on a part that *is* a flange), so it now stands aside when the prompt opens

@@ -368,8 +368,8 @@ A live eval prints each case's tokens and the run's totals by model, including
 what share was input, and `--compare` shows tokens per case before and after.
 Not yet counted: `/api/plan`, which also calls a model.
 
-A live run spends free-tier quota (the fixed instructions alone are about 5,100
-tokens of input on every call, and each repair is another call; the run's own
+A live run spends free-tier quota (the instructions are about 3,000 tokens of input
+on every call, up to 5,100 when a request needs every optional section (`PROMPT_DIET=0` sends all of it), and each repair is another call; the run's own
 totals say what it actually cost), so it asks for `--yes` past five cases and turns the
 post-build review off unless you pass `--review`. It reports built, passed and
 **first try** — passed with no repair, which is the number that costs quota —

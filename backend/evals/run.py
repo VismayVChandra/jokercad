@@ -8,7 +8,7 @@ Run it from the backend folder:
     python -m evals.run --provider gemini --yes   everything, on one provider
     python -m evals.run --compare results/a.json results/b.json
 
-A live run spends your free-tier quota: every call carries the ~5,100-token
+A live run spends your free-tier quota: every call carries the ~3,000 to 5,100-token
 instructions, Groq allows about 200,000 tokens a day (shared with anything else
 using the key), and a repair is another call. The run reports what it actually
 cost, per case and by model. It asks for --yes before running more than a handful
@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     live = not args.dry_run
     if live and len(cases) > LIVE_CASES_WITHOUT_CONFIRMATION and not args.yes:
         print(
-            f"That is {len(cases)} live generations, each sending the ~5,100-token instructions plus the reply,\n"
+            f"That is {len(cases)} live generations, each sending the 3,000 to 5,100-token instructions plus the reply,\n"
             f"from your free-tier quota (more when a repair is needed). Add --yes to go ahead, or narrow it "
             f"with --tier / --limit."
         )
