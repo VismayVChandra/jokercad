@@ -83,16 +83,19 @@ that number rises, and none of them can make up for it being low.
    never use Gemini. Judge it with the evals and the token counts: it only saves
    anything if Gemini is *not called*, because a Gemini call that reads the
    whole draft still costs a request.
-3. **Judge the prompt diet, then widen it.** It is built (below) but unmeasured:
-   nothing here can see whether the model does worse without a section, only that
-   a request which can use one gets it. Run the same cases twice, once with
-   `PROMPT_DIET=0` (everything, as before) and once as shipped, and `--compare`
-   them: no drop in pass rate, and the tokens column should fall by about 35%.
-   The mechanism rules and clamp example are the biggest piece the diet moves
-   (~1,170 tokens) and only the `lever` case exercises them: read that row first.
-   One case is thin evidence for it; add a second mechanism (a slide, a linkage)
-   before trusting a pass. Only then consider the same treatment for the
-   standard-parts and cheat-sheet sections.
+3. **Widen the prompt diet only after a bigger comparison.** A first live
+   comparison (2026-12-07, Gemini 3.6 flash, strict, one run each) of six cases
+   (`lever`, `vase`, `nema17-plate`, `pi-case`, `arduino-case`, `spur-gear`):
+   with `PROMPT_DIET=0` all 6 passed, 3 first try, 10 calls, 76,094 tokens; as
+   shipped all 6 passed, 4 first try, 8 calls, 41,986 tokens. Input per call fell
+   from about 6,530 to 4,330 (-34%), as predicted. `lever`, the one case that
+   gets the mechanism rules, passed first try with the diet and needed three
+   calls without it. This shows no harm, not an improvement: n = 1 per case, so
+   a case's retries are noise, and only 6 of 22 cases ran. Before treating the
+   diet as proven, run the other 16 (ideally twice), and add a second mechanism (a
+   slide, a linkage) since one case is thin evidence for the mechanism rules. Only
+   then consider the same treatment for the standard-parts and cheat-sheet
+   sections.
 4. **Flange guard: measured, fixed once, watch it.** The live baseline showed it
    costing a retry on `round-flange` (refused for a missing `flange_*` variable
    on a part that *is* a flange), so it now stands aside when the prompt opens
