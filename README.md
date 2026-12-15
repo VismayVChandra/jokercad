@@ -41,7 +41,11 @@ Without Gemini, a text-only check of the code and measurements runs instead.
   measured (hole count and diameters, overall extents, symmetry, validity) and
   compared with that intent. A mismatch is fed back as a specific diagnostic and
   repaired before you see it; anything that can't be measured is marked "not
-  checked" rather than counted as a pass (`backend/app/cad/selfcheck.py`).
+  checked" rather than counted as a pass (`backend/app/cad/selfcheck.py`). A
+  declared thickness is held to the part's overall size only for a plate or disc;
+  for a bracket or a box it is the thickness of the material, which a bounding
+  box can't show, so it is marked "not checked" instead of failing a correct
+  part. Hole patterns that share a diameter are added up and checked together.
 - **Geometry inspector**: exact values from the kernel — volume, surface area,
   bounding box, face/edge/vertex counts, validity, and every hole and boss with
   its diameter, depth and position. None of it is derived from the on-screen mesh.
@@ -74,6 +78,20 @@ Without Gemini, a text-only check of the code and measurements runs instead.
   clearance and tap holes, counterbores, heat-set insert holes, nut traps and
   common ball bearings, plus coil springs, as helpers the model calls
   (`backend/app/cad/parts_library.py`).
+- **Tested building blocks**: shapes the model used to hand-write and get
+  subtly wrong are now written once and tested against the real kernel.
+  `lathe(profile)` turns an outline into a vase, knob, pulley or chess piece,
+  and refuses an outline that crosses itself or the axis (the usual cause of an
+  invalid solid); `enclosure()` / `enclosure_lid()` make an open-top box with
+  rounded corners, optional screw posts and a lid that fits (measured: zero
+  overlap, clearance holes over the pilot holes); `polar_points()` and
+  `grid_points()` place bolt circles and hole grids. `component("raspberry pi
+  4")` gives the real outline and mounting holes of a Pi, Arduino Uno, NEMA 17
+  motor, battery cells or a card, so a case is right by construction instead of
+  by guess. Component data is nominal and published; check one against your own
+  part before printing where fit is tight. A helper's documentation is added to
+  the prompt only for requests that could use it (`helper_docs_for` in
+  `backend/app/cad/prompts.py`), because the base prompt is already large.
 - **More export formats**: **OBJ** (Export menu) for Blender, Maya and most
   3D apps, and **DXF** for laser or CNC cutting — the outline visible from
   whichever camera view is active (Top by default), as plain line entities in
@@ -294,7 +312,69 @@ The first generation on a fresh Windows machine can take a minute or more
 while antivirus scans OpenCascade's native libraries; later ones take seconds.
 If Windows **Smart App Control** is on, it may block those unsigned libraries
 entirely ("An Application Control policy has blocked this file"); run the
-backend on Linux instead (WSL, Docker, or a deployment).
+backend on Linux instead (WSL, Docker, or a deployment). Smart App Control can
+switch from evaluating to enforcing on its own, so an engine that worked last
+month can stop. That is also the more faithful place to test: `requirements.txt`
+doesn't pin `build123d`, so a deployment installs the newest release, which
+can differ from an older local one (it deprecates calls the older one didn't).
+
+In WSL the usual route is `python3 -m venv .venv && .venv/bin/pip install -r
+requirements-dev.txt`. If that distribution has no `venv`/`pip` and no `sudo`,
+`pip download --only-binary=:all: --platform manylinux_2_28_x86_64
+--python-version 3.14 --abi cp314 -d wheels -r requirements-dev.txt` on the
+Windows side fetches the Linux wheels, which can be unzipped into a folder and
+put on `PYTHONPATH`.
+
+### Evals
+
+The tests say the code is right; the evals say how often the AI is. `backend/evals/`
+holds 22 prompts across three tiers (easy, medium, hard), each with a
+human-written expectation (overall size, hole count and diameters, hole-pattern
+spacing, a volume range, and for the one mechanism, separate parts and a motion setup) and a **reference solution** that has to satisfy it on
+the real kernel — so a failing live run means the model got it wrong, not that
+the case was impossible. Scoring is arithmetic over kernel measurements, never
+a model, and ignores orientation.
+
+```bash
+cd backend
+python -m evals.run --dry-run              # reference solutions stand in for the AI: free,
+                                           # proves the pipeline and scorer end to end
+python -m evals.run --tier easy --limit 5  # a few real generations
+python -m evals.run --provider gemini --yes
+python -m evals.run --compare evals/results/before.json evals/results/after.json
+```
+
+### Where the tokens go
+
+The free tiers are metered in tokens, per model, so the app counts them. Every
+provider's API reports exact counts with its answer; each call records them
+(`backend/app/llm/usage.py`), and a generate response carries the request's
+total as `usage`: tokens in and out, split by provider, model and kind
+(generation or review), with refused calls counted as requests but not as
+tokens. The server log gets one line per request, e.g.
+`usage: 8,400 tokens over 2 call(s): gemini/gemini-3.6-flash 2 call(s) 6,100 in + 2,300 out`.
+Reasoning counts as output, because that is how Groq and Gemini both meter it
+and so what the quota actually loses: a one-word reply cost 55 output tokens on
+Groq, 45 of them reasoning, and 130 on Gemini, 129 of them reasoning. A count the
+provider doesn't report is estimated (characters / 4) and marked as such.
+
+```bash
+cd backend
+python -m evals.tokens                      # free: the prompt by section, and each case's input
+python -m evals.tokens --calibrate FILE     # compare that estimate with a live run's real counts
+```
+
+A live eval prints each case's tokens and the run's totals by model, including
+what share was input, and `--compare` shows tokens per case before and after.
+Not yet counted: `/api/plan`, which also calls a model.
+
+A live run spends free-tier quota (the instructions are about 3,000 tokens of input
+on every call, up to 5,100 when a request needs every optional section (`PROMPT_DIET=0` sends all of it), and each repair is another call; the run's own
+totals say what it actually cost), so it asks for `--yes` past five cases and turns the
+post-build review off unless you pass `--review`. It reports built, passed and
+**first try** — passed with no repair, which is the number that costs quota —
+by tier, and saves the run so a change to a prompt or model can be compared with
+what came before.
 
 ## Deploy to Vercel (free Hobby plan)
 

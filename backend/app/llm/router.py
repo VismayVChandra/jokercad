@@ -106,6 +106,21 @@ class LLMRouter:
             p for p in dict.fromkeys(self.review_providers + self.providers) if getattr(p, "supports_images", False)
         ]
 
+    def only(self, name: str) -> None:
+        """Restricts the router to one provider, with no fallback.
+
+        For measurement, never for serving: the fallback is what keeps the site
+        answering when a free tier runs out, but it also means a run that asked
+        for one provider can quietly be answered by another, and spend that
+        provider's quota while attributing the result to the first.
+        """
+        for attr in ("providers", "review_providers", "vision_providers"):
+            setattr(self, attr, [p for p in getattr(self, attr) if p.name == name])
+        if not self.providers:
+            raise ValueError(f"No provider called {name!r}; use one of {', '.join(sorted(_ALL_PROVIDERS))}")
+        if not self.providers[0].is_configured():
+            raise ValueError(f"{name} is not configured (no API key in backend/.env)")
+
     def generate(
         self, system_prompt: str, messages: list[dict], images: list[bytes] | None = None, prefer: str | None = None
     ) -> tuple[str, str]:

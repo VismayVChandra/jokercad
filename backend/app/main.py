@@ -23,14 +23,15 @@ from .cad.executor import ExecutionResult, extract_code, extract_spec, run_build
 from .cad.patch import PatchError, apply_patches
 from .cad.prompts import (
     PLAN_SYSTEM_PROMPT,
-    SYSTEM_PROMPT,
     build_patch_repair_prompt,
     build_repair_prompt,
     parse_plan,
+    system_prompt_for,
 )
 from .cad.selfcheck import check_part
 from .cad.render import render_views
 from .cad.review import REVIEW_PROMPT, VISUAL_REVIEW_PROMPT, build_review_request, parse_verdict
+from .llm import usage
 from .llm.base import approx_tokens
 from .llm.router import LLMRouter, RouterExhaustedError
 from .models import GenerateRequest, GenerateResponse, PlannedPart, PlanRequest, PlanResponse, RunRequest
@@ -238,10 +239,29 @@ def _wants_spur_gear(prompt: str) -> bool:
     return bool(asks_for_gear) and not other_type
 
 
+# Words that can't sit between "a" and "flange" in "a round flange": a verb or a
+# preposition there means the flange is being added to something, not made.
+_NOT_A_DESCRIPTION = (
+    r"with|and|on|for|of|to|in|at|into|onto|from|plus|has|have|having|that|which|as|then|no|without|"
+    r"add|adds|attach|put|give|include|insert|fit|mount|weld|glue|remove|delete|drop"
+)
+# "A round flange 80 mm across...", "Make a pipe flange with six bolt holes": the flange
+# IS the part. The guard exists for "a flanged bearing housing", where the model used
+# to call the body the flange; with no body there is nothing for a flange to be wider
+# than, and the repair message ("a separate plate wider than the body") sends the
+# model off to invent one. The first live eval run showed it costing a generation.
+_FLANGE_IS_THE_PART = re.compile(
+    r"^\W*(?:(?:please|make|build|design|create|model|generate|draw|i\s+need|i\s+want|give\s+me)\s+)*"
+    r"(?:(?:an?|the|one)\b\s*)?"  # \b: "a" must be the word, not the first letter of "add" or "attach"
+    rf"(?:(?!(?:{_NOT_A_DESCRIPTION})\b)[\w.-]+\s+){{0,3}}"
+    r"flange\b"
+)
+
+
 def _wants_flange(prompt: str) -> bool:
     text = prompt.lower()
     removing = re.search(r"\b(no|without|remove|delete|drop)\b[^.]{0,30}\bflange", text)
-    return bool(re.search(r"\bflange", text)) and not removing
+    return bool(re.search(r"\bflange", text)) and not removing and not _FLANGE_IS_THE_PART.match(text)
 
 
 def _wants_assembly(prompt: str) -> bool:
@@ -421,6 +441,17 @@ def _check_summary(report) -> str:
 
 @app.post("/api/generate", response_model=GenerateResponse)
 def generate(req: GenerateRequest, request: Request) -> GenerateResponse:
+    # Counts what the model calls cost, as each provider reports it, and attaches the
+    # total to whichever response comes back (the handler has many ways out). The
+    # free tiers are metered in tokens per model, so this is where the quota goes.
+    calls = usage.start()
+    response = _generate(req, request)
+    response.usage = usage.summarize(calls)
+    logger.info(usage.describe(response.usage))
+    return response
+
+
+def _generate(req: GenerateRequest, request: Request) -> GenerateResponse:
     _require_password(request)
 
     prompt = req.prompt.strip()
@@ -451,6 +482,7 @@ def generate(req: GenerateRequest, request: Request) -> GenerateResponse:
     images = [image] if image else None
     required_features = [(has, message) for wants, has, message, _ in _FEATURE_CHECKS if wants(request_text)]
     requests_so_far = [m["content"] for m in history if m["role"] == "user"] + [request_text]
+    wording = " ".join(requests_so_far)
     review_notes = _review_notes(request_text)
 
     provider_used = None
@@ -468,7 +500,9 @@ def generate(req: GenerateRequest, request: Request) -> GenerateResponse:
     try:
         for attempt in range(1, MAX_REPAIR_ATTEMPTS + 1):
             try:
-                text, provider_used = router.generate(SYSTEM_PROMPT, messages, images=images, prefer=req.provider)
+                text, provider_used = router.generate(
+                    system_prompt_for(wording, code or ""), messages, images=images, prefer=req.provider
+                )
             except RouterExhaustedError as e:
                 logger.warning("attempt=%d all providers failed: %s", attempt, e)
                 return flagged or GenerateResponse(ok=False, code=code, error=e.user_message(), attempts=attempt)

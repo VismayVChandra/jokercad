@@ -1,7 +1,8 @@
 import json
+import os
 import re
 
-SYSTEM_PROMPT = """You are a CAD modeling assistant. You write Python code using the \
+_HEAD = """You are a CAD modeling assistant. You write Python code using the \
 `build123d` library (imported as `from build123d import *`) to construct 3D solids.
 
 Output rules:
@@ -71,7 +72,8 @@ Reliability rules — prefer code you are CERTAIN is correct over cleverness:
   longer than the whole part (e.g. `through_length = 4 * total_height`), placed only at the
   hole's x/y, so it can't stop short however the pieces are stacked in z.
 
-Built-in helpers (already imported, no import needed):
+"""
+_GEARS = """Built-in helpers (already imported, no import needed):
 - Gears: never draw tooth profiles yourself. Call, outside any `with BuildPart()` block:
       gear = spur_gear(module, teeth, face_width, pressure_angle=20, bore_diameter=0)
   It returns a finished standard involute spur gear (a Part) centred on the origin, with its
@@ -80,7 +82,8 @@ Built-in helpers (already imported, no import needed):
   outside a builder: `result = gear + hub` or `result = gear - keyway`, e.g.
   `hub = Pos(0, 0, face_width / 2 + hub_length / 2) * Cylinder(hub_radius, hub_length)`.
 
-Standard parts (built in; metric sizes "M2" to "M20", bearing codes like "608" or "6201"). Use
+"""
+_STANDARD_PARTS = """Standard parts (built in; metric sizes "M2" to "M20", bearing codes like "608" or "6201"). Use
 them whenever the user names a bolt, screw, nut, washer, insert or bearing, so sizes are exact:
 - Hole sizes, in mm: clearance_hole("M4") for a bolt to pass through, tap_hole("M4") to thread or
   self-tap into, counterbore("M4") -> (diameter, depth) to sink a socket head, insert_hole("M3")
@@ -108,7 +111,8 @@ Engineering terms — build what the words mean:
 - A boss is a short raised cylinder on a face; a counterbore is a wider, shallow step at the
   top of a hole; a chamfer is a small angled cut along an edge.
 
-Mechanisms and assemblies (grippers, hinges, linkages, clamps: anything whose parts move
+"""
+_MECHANISMS = """Mechanisms and assemblies (grippers, hinges, linkages, clamps: anything whose parts move
 relative to each other) — see the clamp example at the end:
 - Build every part that moves as its own part, never fused into one solid: the base, each
   arm/finger/jaw, and a pin for each pivot, each in its own `with BuildPart() as ...:` block.
@@ -135,7 +139,8 @@ relative to each other) — see the clamp example at the end:
   from the built position, in degrees (mm for a slide). Parts move flat in the XY plane,
   turning about Z. For a linkage, list every pin joint: the viewer works out how links follow.
 
-Organic, sculpted or ergonomic parts (when asked for an organic, smooth or sculpted look):
+"""
+_ORGANIC = """Organic, sculpted or ergonomic parts (when asked for an organic, smooth or sculpted look):
 - Keep every hole, bore, pivot and mounting face exactly where it is, and the main sizes.
 - Shape the form with curves instead of boxes: profiles of arcs and splines, revolved or
   extruded; lofts between sections (a circle at the base to an ellipse higher up); tapers.
@@ -154,7 +159,8 @@ Organic, sculpted or ergonomic parts (when asked for an organic, smooth or sculp
               Spline(*outline_points, periodic=True)
           make_face()
 
-build123d cheat-sheet (builder mode):
+"""
+_CHEAT_SHEET = """build123d cheat-sheet (builder mode):
 
 Solid primitives are centred on the origin by default. Inside `with BuildPart() as bp:`,
 the first one is added; later ones need `mode=Mode.ADD` or `mode=Mode.SUBTRACT`:
@@ -221,7 +227,8 @@ This is far more reliable than rotating boxes into place. Cut slots and holes af
 
 Fillets and chamfers (apply AFTER the solid exists, by selecting its edges). Only add them
 when the user asks for rounded or chamfered edges — filleting every edge of a complex part
-often fails; for an organic look, use soften() instead (see above):
+often fails; for an organic look, use `soften(result, fillet_radius)` instead (rounds
+every edge, never fails):
     with BuildPart() as bp:
         Box(length, width, height)
         fillet(bp.edges(), radius=fillet_radius)      # rounds every edge
@@ -233,7 +240,8 @@ both shapes are simple primitives, since that avoids extra Part objects entirely
     result = part_a.part + part_b.part   # union
     result = part_a.part - part_b.part   # subtract
 
-Example (box with a hole through the centre):
+"""
+_EXAMPLE_BOX = """Example (box with a hole through the centre):
 ```python
 length = 40.0  # mm
 width = 20.0  # mm
@@ -246,7 +254,8 @@ with BuildPart() as bp:
 result = bp.part
 ```
 
-Example (flanged bearing housing: body standing on a flange, bolt holes in the flange only):
+"""
+_EXAMPLE_FLANGE = """Example (flanged bearing housing: body standing on a flange, bolt holes in the flange only):
 ```python
 body_diameter = 70.0  # mm
 body_height = 30.0  # mm
@@ -271,7 +280,8 @@ with BuildPart() as bp:
 result = bp.part
 ```
 
-Example (V-groove pulley, revolved from its cross-section):
+"""
+_EXAMPLE_PULLEY = """Example (V-groove pulley, revolved from its cross-section):
 ```python
 outer_diameter = 80.0  # mm
 bore_diameter = 20.0  # mm
@@ -299,7 +309,8 @@ with BuildPart() as bp:
 result = bp.part
 ```
 
-Example (spur gear):
+"""
+_EXAMPLE_GEAR = """Example (spur gear):
 ```python
 module = 2.0  # mm
 teeth = 24  # count
@@ -310,7 +321,8 @@ bore_diameter = 8.0  # mm
 result = spur_gear(module, teeth, face_width, pressure_angle=pressure_angle, bore_diameter=bore_diameter)
 ```
 
-Example (two-arm clamp: an assembly of separate parts that pivot on pins):
+"""
+_EXAMPLE_CLAMP = """Example (two-arm clamp: an assembly of separate parts that pivot on pins):
 ```python
 # Plan: base plate with two pivot holes; one arm built around its own pivot at the origin,
 # moved onto the left pivot and mirrored onto the right; a pin through each pivot.
@@ -369,6 +381,184 @@ motion = {
 }
 ```
 """
+
+# The instructions are in pieces. Some every request needs; the rest (the
+# mechanism rules, the organic-shape notes, four worked examples, the gear
+# helper) are about 2,100 of the former 5,100 tokens and most requests use none
+# of them. The free tiers are metered in tokens (Groq: 8,000 a minute, ~200,000 a
+# day), so a plate with four holes should not carry a pivoting clamp.
+#
+# Matching is generous on purpose, like the helper docs below: a false match
+# costs a few hundred tokens, a miss means the model writes without a guide it
+# would have had before. The request's own words decide, all of them so far in
+# the conversation, and so does code that already uses the thing, so a repair
+# or an edit ("make the arm longer") still has the rules it was built under.
+# PROMPT_DIET=0 sends everything, always: the escape hatch, and the baseline an
+# eval run is compared with.
+_OPTIONAL = (
+    # (key, piece, words that bring it, code that brings it)
+    (
+        "gears",
+        (_GEARS,),
+        r"gear|\bcogs?\b|teeth|tooth|sprocket|pinion|ratchet|\bspur\b|\bworm\b|involute|\brack\b",
+        r"spur_gear\(",
+    ),
+    (
+        "mechanisms",
+        (_MECHANISMS,),
+        r"gripper|hinge|linkage|clamp|pivot|mechanis|assembl|joint|lever|latch|articulat|robot|crank|\bcam\b|"
+        r"scissor|slider|sliding|slide[sd]?\b|folding|\bfolds?\b|moving|movable|\bmoves?\b|swing|toggle|"
+        r"piston|pincer|tongs|claw|finger|\bjaws?\b|\barms?\b|animat|motion|four.?bar|mechanical|wiper|"
+        r"flap|hatch|drawer|opens\b|rotat|spin|turns about|\bpawl\b|\bbrake\b|suspension|axle|caliper|\bvice\b",
+        r"\bmotion\s*=|Compound\(|\.label\b",
+    ),
+    (
+        "organic",
+        (_ORGANIC,),
+        r"organic|sculpt|ergonomic|smooth|curv|contour|streamlin|aerodynamic|flowing|blend|natural|\bsoft|spline|"
+        r"\bloft|taper|teardrop|\begg\b|bean|handle|\bgrips?\b|mouse|bottle|vase|bowl|pebble|wave|petal|leaf|"
+        r"flower|figurine|fuselage|hull|propeller|sculpture|statue",
+        r"soften\(|Spline\(|loft\(",
+    ),
+    (
+        "flange example",
+        (_EXAMPLE_FLANGE,),
+        r"flange|housing|bearing|bolt ?circle|bolt holes?|pillow|mounting holes?|\bboss|pipe|coupling|\bhub\b|"
+        r"collar|bush|spigot|\bflanged\b|tube|sleeve",
+        r"flange_",
+    ),
+    (
+        "pulley example",
+        (_EXAMPLE_PULLEY,),
+        r"pulley|sheave|groove|revolv|belt|wheel|\brim\b|profile|\brings?\b|knob|spool|bobbin|reel|roller|"
+        r"lathe|turned",
+        r"revolve\(",
+    ),
+    ("gear example", (_EXAMPLE_GEAR,), None, None),  # rides along with the gear notes
+    (
+        "clamp example",
+        (_EXAMPLE_CLAMP,),
+        None,
+        None,  # rides along with the mechanism rules, which refer to it
+    ),
+)
+# An example goes with the rules it illustrates; the others stand on their own.
+_RIDES_WITH = {"gear example": "gears", "clamp example": "mechanisms"}
+_TRIGGERS = {
+    key: (re.compile(words, re.IGNORECASE), re.compile(code))
+    for key, _, words, code in _OPTIONAL
+    if words
+}
+
+
+def diet_on() -> bool:
+    return os.getenv("PROMPT_DIET", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def sections_for(text: str, code: str = "") -> list[str]:
+    """Which optional sections a request needs, in the prompt's order."""
+    chosen = {
+        key for key, (words, calls) in _TRIGGERS.items() if words.search(text or "") or calls.search(code or "")
+    }
+    chosen |= {key for key, parent in _RIDES_WITH.items() if parent in chosen}
+    return [key for key, *_ in _OPTIONAL if key in chosen]
+
+
+def _compose(keys: set[str]) -> str:
+    """The prompt in its original order: the fixed pieces with the chosen optional ones between."""
+    optional = {key: piece for key, piece, *_ in _OPTIONAL}
+    order = (
+        ("", _HEAD), ("gears", None), ("", _STANDARD_PARTS), ("mechanisms", None), ("organic", None),
+        ("", _CHEAT_SHEET), ("", _EXAMPLE_BOX), ("flange example", None), ("pulley example", None),
+        ("gear example", None), ("clamp example", None),
+    )
+    out = []
+    for key, fixed in order:
+        if fixed is not None:
+            out.append(fixed)
+        elif key in keys:
+            out.extend(optional[key])
+    return "".join(out)
+
+
+# What every request gets, and what a request that needs everything gets.
+SYSTEM_PROMPT = _compose(set())
+FULL_SYSTEM_PROMPT = _compose({key for key, *_ in _OPTIONAL})
+
+
+
+# Documentation for library helpers that only some requests can use. It is added
+# to the system prompt per request rather than always: the base prompt is already
+# around 5,000 tokens and Groq's free tier allows 8,000 a minute, so a helper
+# nobody asked about should cost nothing. Matching is deliberately generous. A
+# false match costs about a hundred tokens; a miss only means the model writes by
+# hand what the helper would have done, which is how it was before they existed.
+_HELPER_DOCS = (
+    (
+        re.compile(r"\blathe\("),
+        re.compile(
+            r"vase|knob|pulley|sheave|bush|bottle|spool|bobbin|chess|pawn|rook|knight|bishop|queen|\bking\b|"
+            r"lathe|turned|revolv|spindle|finial|goblet|chalice|bowl|dome|cone|funnel|\burn\b|flask|\bjar\b|"
+            r"lamp ?shade|\bpot\b|\bcup\b|\bmug\b|candle|wheel|roller|round (?:base|stand)",
+            re.IGNORECASE,
+        ),
+        """Shapes turned on a lathe: call lathe(profile) instead of revolving by hand. It handles vases, knobs,
+pulleys, bushings, bottles, spools and chess pieces, and refuses a profile that would make a broken solid.
+profile = [(radius, z), ...] round ONE cross-section, in order; the last point joins the first; radius is never
+negative. A solid piece touches the axis (radius 0) at the bottom and top: lathe([(0, 0), (20, 0), (20, 40), (0, 40)]).
+A hollow one leaves the axis, e.g. a cup: lathe([(0, 0), (20, 0), (20, 40), (18, 40), (18, 2), (0, 2)]). The axis is Z,
+the part stands on z = 0 unless the points say otherwise, and angle=180 revolves half way.""",
+    ),
+    (
+        re.compile(r"\benclosure\w*\("),
+        re.compile(r"enclosure|\bcase\b|\bbox\b|housing|\blid\b|\bcover\b|casing|shell|container|cabinet", re.IGNORECASE),
+        """Boxes and cases: enclosure(length, width, height, wall=2, corner_radius=3, screw=None) is an open-top box,
+floor on z = 0, centred on X and Y, length along X, with rounded vertical corners; screw="M3" adds four corner
+posts with pilot holes. enclosure_lid(length, width, wall=2, corner_radius=3, screw=None) is its lid, flat for
+printing: with screw, clearance holes over the posts; without, a rim that pushes into the box, which you flip onto
+it with `Pos(0, 0, height + lid_thickness) * (Rot(180, 0, 0) * lid)`. Use the same length, width, wall,
+corner_radius and screw for both. Return Parts like any other: combine them with Pos(...) and `+` / `-`.""",
+    ),
+    (
+        re.compile(r"\b(?:polar|grid)_points\("),
+        re.compile(r"circle|circular|grid|array|pattern|evenly|radial|polar|bolt|flange|\brow\b", re.IGNORECASE),
+        """Hole and feature positions: polar_points(count, radius, start_angle=0) gives (x, y) points evenly round a
+circle, and grid_points(nx, ny, dx, dy) gives a grid centred on the origin. Use them with Locations:
+`with Locations(*polar_points(6, 30)): Cylinder(3, through_length, mode=Mode.SUBTRACT)`.""",
+    ),
+    (
+        re.compile(r"\bcomponent\("),
+        re.compile(
+            r"raspberry|\bpi\b|\brpi\b|arduino|\buno\b|nema|stepper|18650|batter|cr2032|coin cell|credit card|"
+            r"\b9 ?v\b|\baaa?\b",
+            re.IGNORECASE,
+        ),
+        """Real parts to design around: component("raspberry pi 4") returns its true size and mounting holes, so
+never guess them: length, width, hole_diameter and holes, a list of (x, y) from the board's centre. Also
+"arduino uno", "nema 17" (face, hole_spacing, pilot_diameter, shaft_diameter), "18650", "aa battery",
+"aaa battery", "cr2032", "9v battery" and "credit card" (diameter/length, or length/width/height).
+`for x, y in component("raspberry pi 4")["holes"]:` places a standoff at each mounting hole.""",
+    ),
+)
+
+
+def helper_docs_for(text: str, code: str = "") -> str:
+    """The extra documentation a request needs: for each helper, if the request's wording
+    matches, or the code so far already calls it (so a repair still knows how it works)."""
+    chosen = [
+        doc
+        for calls, pattern, doc in _HELPER_DOCS
+        if pattern.search(text or "") or calls.search(code or "")
+    ]
+    return "\n\n".join(chosen)
+
+
+def system_prompt_for(text: str, code: str = "") -> str:
+    """The system prompt for one request: what every request gets, the optional sections
+    its wording or code calls for, and whichever helper docs apply."""
+    base = _compose(set(sections_for(text, code))) if diet_on() else FULL_SYSTEM_PROMPT
+    extra = helper_docs_for(text, code)
+    return f"{base}\n\n{extra}" if extra else base
 
 
 def build_repair_prompt(error: str) -> str:

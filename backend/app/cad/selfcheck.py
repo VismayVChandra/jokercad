@@ -46,6 +46,15 @@ _OVERALL_NAMES = frozenset(
     }
 )
 
+# "thickness" is an overall extent only for a plate or a disc. For an L-bracket, a
+# box or any bent or shelled part it is the thickness of the material, which the
+# bounding box never shows: a 4 mm bracket measures 50 x 30 x 50. Checking it
+# against the extents fails a correct part, and the repair loop then spends real
+# generations "fixing" it. A part counts as plate-like when its thinnest extent is
+# well under its middle one (a 100 x 60 x 8 plate is 0.13; a 90 x 60 x 30 box is 0.5).
+PLATE_LIKE_RATIO = 0.4
+_PLATE_ONLY_NAMES = frozenset({"thickness"})
+
 _HOLE_TYPES = frozenset({"hole", "holes", "hole_pattern", "bore", "through_hole", "counterbore", "clearance_hole"})
 
 
@@ -139,9 +148,18 @@ def _check_overall_sizes(spec: dict, stats: dict, report: Report) -> None:
         return
 
     extents = [float(v) for v in size]
+    ordered = sorted(extents)
+    plate_like = len(ordered) == 3 and ordered[0] < PLATE_LIKE_RATIO * ordered[1]
     for name, raw in dimensions.items():
         value = _number(raw)
         if value is None or value <= 0:
+            continue
+        if name.lower() in _PLATE_ONLY_NAMES and not plate_like:
+            report.checks.append(
+                Check(f"Dimension '{name}'", SKIPPED, expected=f"{value:g} mm",
+                      detail="For a part this shape that is the thickness of the material, not an overall "
+                             "extent, so the bounding box can't confirm it.")
+            )
             continue
         if name.lower() not in _OVERALL_NAMES:
             # A bore or a spacing is real, but the bounding box can't confirm it.
@@ -169,6 +187,25 @@ def _check_holes(spec: dict, measured: dict, report: Report) -> None:
         return
 
     drilled = _holes(measured)
+
+    # Several declared features can share one diameter: an L-bracket with a pair
+    # of Ø5 holes in each leg is two patterns of 2, and the part has four Ø5 holes.
+    # Each feature compared with the part's whole count of that diameter would
+    # fail a correct part, so features of one diameter are added up and checked
+    # together, once.
+    groups: list[dict] = []
+    for feature in features:
+        if isinstance(feature, dict) and str(feature.get("type", "")).lower() in _HOLE_TYPES:
+            d, n = _number(feature.get("diameter")), _number(feature.get("count"))
+            if d is None or n is None:
+                continue
+            group = next((g for g in groups if _close(g["diameter"], d, DIAMETER_TOLERANCE_MM)), None)
+            if group is None:
+                group = {"diameter": d, "total": 0.0, "members": 0, "reported": False}
+                groups.append(group)
+            group["total"] += n
+            group["members"] += 1
+
     for feature in features:
         if not isinstance(feature, dict):
             continue
@@ -190,6 +227,18 @@ def _check_holes(spec: dict, measured: dict, report: Report) -> None:
         diameter = _number(feature.get("diameter"))
         count = _number(feature.get("count"))
         label = f"Feature '{kind}'" + (f" Ø{diameter:g}" if diameter else "")
+
+        group = (
+            next((g for g in groups if _close(g["diameter"], diameter, DIAMETER_TOLERANCE_MM)), None)
+            if diameter is not None and count is not None
+            else None
+        )
+        if group is not None and group["members"] > 1:
+            if group["reported"]:
+                continue  # already covered by the combined check
+            group["reported"] = True
+            count = group["total"]
+            label = f"Feature '{kind}' Ø{diameter:g} ({group['members']} features together)"
 
         if diameter is None:
             report.checks.append(Check(label, SKIPPED, detail="No diameter was declared, so nothing to match against."))

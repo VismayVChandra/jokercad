@@ -68,3 +68,6 @@ class GenerateResponse(BaseModel):
     # raw measurements the inspector shows. None when there was nothing to check.
     check: dict | None = None
     measured: dict | None = None
+    # What the request's model calls cost, as the providers reported it (see llm/usage.py):
+    # tokens in and out, overall and by provider, model and kind. None when no model was called.
+    usage: dict | None = None
