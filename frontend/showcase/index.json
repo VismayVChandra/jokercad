@@ -1,38 +1,246 @@
 [
  {
-  "id": "spur-gear",
-  "title": "Spur gear",
-  "blurb": "24 teeth, module 2, 8 mm bore",
-  "prompt": "a spur gear with module 2, 24 teeth, 10mm face width and an 8mm bore"
+  "id": "mounting-plate",
+  "title": "Mounting plate",
+  "blurb": "A plate with a hole in each corner",
+  "prompt": "a rectangular mounting plate, 100 mm long, 60 mm wide and 8 mm thick, with a 6 mm hole near each corner, 10 mm in from each edge",
+  "tier": "easy",
+  "shows": [
+   "Hole pattern",
+   "Parameters"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/mounting-plate.webp"
  },
  {
-  "id": "bearing-housing",
-  "title": "Bearing housing",
-  "blurb": "Flange with four bolt holes",
-  "prompt": "a flanged bearing housing: 40mm body diameter, 30mm tall, a 22mm bore all the way through, and an 8mm thick flange with four 6mm mounting holes"
+  "id": "round-spacer",
+  "title": "Round spacer",
+  "blurb": "A cylinder with a bore",
+  "prompt": "a round spacer 20 mm in outside diameter, with an 8 mm bore, 12 mm long",
+  "tier": "easy",
+  "shows": [
+   "Bore",
+   "Parameters"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/round-spacer.webp"
  },
  {
-  "id": "v-pulley",
-  "title": "V-groove pulley",
-  "blurb": "Revolved from its cross-section",
-  "prompt": "a V-groove pulley, 60mm outer diameter, 16mm wide, with an 8mm bore"
- },
- {
-  "id": "phone-stand",
-  "title": "Phone stand",
-  "blurb": "65\u00b0 back support, front lip",
-  "prompt": "a phone stand, 70mm wide, with a back support leaning at 65 degrees and a front lip to hold the phone"
+  "id": "hex-standoff",
+  "title": "Hex standoff",
+  "blurb": "M3 tap hole from the standard-parts table",
+  "prompt": "a hex standoff for M3 screws, 5.5 mm across the flats and 20 mm long",
+  "tier": "easy",
+  "shows": [
+   "Standard parts",
+   "Hexagon"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/hex-standoff.webp"
  },
  {
   "id": "l-bracket",
   "title": "L-bracket",
   "blurb": "50 mm arms, a hole in each",
-  "prompt": "an L-bracket with 50mm arms, 5mm thick, with a 6mm mounting hole in each arm"
+  "prompt": "an L-bracket with 50mm arms, 5mm thick, with a 6mm mounting hole in each arm",
+  "tier": "easy",
+  "shows": [
+   "Holes on two faces"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/l-bracket.webp"
+ },
+ {
+  "id": "pen-cup",
+  "title": "Pen cup",
+  "blurb": "Revolved from a cross-section",
+  "prompt": "a pen cup 80 mm across and 100 mm tall, with 3 mm walls and a 5 mm solid base",
+  "tier": "medium",
+  "shows": [
+   "Revolve",
+   "Wall thickness"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/pen-cup.webp"
+ },
+ {
+  "id": "spur-gear",
+  "title": "Spur gear",
+  "blurb": "24 teeth, module 2, 8 mm bore",
+  "prompt": "a spur gear with module 2, 24 teeth, 10mm face width and an 8mm bore",
+  "tier": "medium",
+  "shows": [
+   "Involute teeth",
+   "Gear helper"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/spur-gear.webp"
+ },
+ {
+  "id": "bearing-housing",
+  "title": "Bearing housing",
+  "blurb": "Flange with four bolt holes",
+  "prompt": "a flanged bearing housing: 40mm body diameter, 30mm tall, a 22mm bore all the way through, and an 8mm thick flange with four 6mm mounting holes",
+  "tier": "medium",
+  "shows": [
+   "Bolt circle",
+   "Flange"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/bearing-housing.webp"
+ },
+ {
+  "id": "v-pulley",
+  "title": "V-groove pulley",
+  "blurb": "Revolved from its cross-section",
+  "prompt": "a V-groove pulley, 60mm outer diameter, 16mm wide, with an 8mm bore",
+  "tier": "medium",
+  "shows": [
+   "Revolve",
+   "Groove profile"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/v-pulley.webp"
+ },
+ {
+  "id": "phone-stand",
+  "title": "Phone stand",
+  "blurb": "65\u00b0 back support, front lip",
+  "prompt": "a phone stand, 70mm wide, with a back support leaning at 65 degrees and a front lip to hold the phone",
+  "tier": "medium",
+  "shows": [
+   "Angles worked out",
+   "Side profile"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/phone-stand.webp"
+ },
+ {
+  "id": "vase",
+  "title": "Vase",
+  "blurb": "A curved, hollow, walled profile",
+  "prompt": "a vase 120 mm tall and 60 mm across at its widest, narrowing to a 30 mm diameter opening at the top, hollow with 3 mm walls and a 5 mm thick solid base",
+  "tier": "hard",
+  "shows": [
+   "Curved profile",
+   "Wall thickness"
+  ],
+  "parts": 1,
+  "moves": false,
+  "thumb": "showcase/thumbs/vase.webp"
+ },
+ {
+  "id": "enclosure",
+  "title": "Enclosure with lid",
+  "blurb": "Box, screw posts and a lid that lines up",
+  "prompt": "an electronics enclosure 80 x 50 x 25 mm with rounded corners, four screw posts for M3 screws, and a flat lid with matching holes",
+  "tier": "hard",
+  "shows": [
+   "Two parts",
+   "Screw posts",
+   "Rounded corners"
+  ],
+  "parts": 2,
+  "moves": false,
+  "thumb": "showcase/thumbs/enclosure.webp"
+ },
+ {
+  "id": "bolted-joint",
+  "title": "Bolted joint",
+  "blurb": "Two plates, two M6 bolts, washers and nuts",
+  "prompt": "two 50 x 30 x 6 mm plates bolted together with two M6 socket head bolts, with a washer under each head and a nut on the other side",
+  "tier": "hard",
+  "shows": [
+   "Standard fasteners",
+   "8 parts",
+   "No collisions"
+  ],
+  "parts": 8,
+  "moves": false,
+  "thumb": "showcase/thumbs/bolted-joint.webp"
+ },
+ {
+  "id": "hinge",
+  "title": "Hinge",
+  "blurb": "Interleaved knuckles on a pin: drag Motion",
+  "prompt": "a door hinge: two leaves, each 25 mm wide and 40 mm tall, with three interleaved 8 mm knuckles on a 4 mm pin, that I can swing open",
+  "tier": "hard",
+  "shows": [
+   "Moving assembly",
+   "Interleaved knuckles",
+   "3 parts"
+  ],
+  "parts": 3,
+  "moves": true,
+  "thumb": "showcase/thumbs/hinge.webp"
+ },
+ {
+  "id": "pillow-bearing",
+  "title": "Housing with a bearing",
+  "blurb": "A stepped bore that holds a 608 bearing",
+  "prompt": "a flanged housing that holds a 608 bearing, with a step in the bore so the bearing stops against it, and four 5.5 mm mounting holes",
+  "tier": "hard",
+  "shows": [
+   "Standard bearing",
+   "Stepped bore",
+   "Revolve"
+  ],
+  "parts": 2,
+  "moves": false,
+  "thumb": "showcase/thumbs/pillow-bearing.webp"
+ },
+ {
+  "id": "gear-train",
+  "title": "Gear train",
+  "blurb": "Two gears meshing at the exact centre distance",
+  "prompt": "a gear train: a 24-tooth and a 12-tooth module 2 spur gear meshing, each on its own shaft on a base plate",
+  "tier": "hardest",
+  "shows": [
+   "Meshing gears",
+   "3 parts",
+   "No collisions"
+  ],
+  "parts": 3,
+  "moves": false,
+  "thumb": "showcase/thumbs/gear-train.webp"
+ },
+ {
+  "id": "four-bar",
+  "title": "Four-bar linkage",
+  "blurb": "Drag the Motion slider: every link follows",
+  "prompt": "a four-bar linkage: a ground bar 50 mm between pivots, a 20 mm crank, a 45 mm coupler and a 35 mm rocker, each on its own layer, pinned at every joint, that I can animate",
+  "tier": "hardest",
+  "shows": [
+   "Moving linkage",
+   "8 parts",
+   "Motion solver"
+  ],
+  "parts": 8,
+  "moves": true,
+  "thumb": "showcase/thumbs/four-bar.webp"
  },
  {
   "id": "gripper",
-  "title": "Gripper",
+  "title": "Two-finger gripper",
   "blurb": "Moving assembly: drag the Motion slider",
-  "prompt": "a two-finger gripper: a base plate with mounting holes, two symmetrical fingers that pivot on 6mm pins, and a pin for each pivot, designed to be 3D printed"
+  "prompt": "a two-finger gripper: a base plate with mounting holes, two symmetrical fingers that pivot on 6mm pins, and a pin for each pivot, designed to be 3D printed",
+  "tier": "hardest",
+  "shows": [
+   "Moving assembly",
+   "5 parts",
+   "Printable clearances"
+  ],
+  "parts": 5,
+  "moves": true,
+  "thumb": "showcase/thumbs/gripper.webp"
  }
 ]

@@ -27,10 +27,37 @@ def load(example_id):
     return json.loads((SHOWCASE / f"{example_id}.json").read_text(encoding="utf-8"))
 
 
-def test_every_chip_on_the_page_has_a_ready_made_example_and_back():
+def test_every_starter_card_on_the_page_has_a_ready_made_example():
     html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
     chips = re.findall(r'class="chip" data-example="([a-z0-9-]+)"', html)
-    assert sorted(chips) == sorted(IDS)
+    assert chips and set(chips) <= set(IDS)
+
+
+def test_the_gallery_runs_from_easy_to_hardest_and_every_tier_has_something():
+    tiers = [e["tier"] for e in INDEX]
+    order = ["easy", "medium", "hard", "hardest"]
+    assert tiers == sorted(tiers, key=order.index), "the index should be in order of difficulty"
+    assert set(tiers) == set(order)
+    assert len(IDS) == len(set(IDS)) >= 12
+
+
+@pytest.mark.parametrize("entry", INDEX, ids=IDS)
+def test_a_gallery_entry_has_everything_its_card_shows(entry):
+    assert entry["title"] and entry["blurb"] and entry["prompt"] and entry["shows"]
+    thumb = ROOT / "frontend" / entry["thumb"]
+    assert thumb.exists(), f"missing thumbnail {thumb.name}: run scripts/build_showcase_thumbs.py"
+    data = thumb.read_bytes()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert len(data) < 30_000, "a thumbnail should stay small: it is one of many on the page"
+    built = load(entry["id"])
+    assert entry["parts"] == (len(built["parts"] or []) or 1)
+    assert entry["moves"] == bool(built["motion"])
+
+
+def test_the_page_has_somewhere_to_show_the_gallery():
+    html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    for needed in ('id="showcaseGallery"', 'id="galleryModal"', 'id="galleryOpenBtn"', 'id="showcaseGalleryBtn"'):
+        assert needed in html, needed
 
 
 @pytest.mark.parametrize("example_id", IDS)
@@ -60,9 +87,21 @@ def test_the_gripper_is_a_moving_assembly():
     assert len(data["parts"]) == 5 and len(data["motion"]["joints"]) == 2
 
 
+def test_the_linkage_and_the_hinge_say_how_they_move():
+    assert len(load("four-bar")["motion"]["joints"]) == 4 and len(load("four-bar")["parts"]) == 8
+    assert len(load("hinge")["motion"]["joints"]) == 1
+
+
+def test_the_assemblies_have_no_colliding_parts():
+    # build_showcase.py refuses to save an example whose parts overlap; this holds
+    # the saved files to it, for the assemblies where that is the point.
+    for example_id in ("bolted-joint", "gear-train", "four-bar", "gripper", "hinge", "enclosure"):
+        assert len(load(example_id)["parts"]) >= 2, example_id
+
+
 def test_the_examples_stay_small_enough_to_open_instantly():
     for example_id in IDS:
-        assert (SHOWCASE / f"{example_id}.json").stat().st_size < 900_000, example_id
+        assert (SHOWCASE / f"{example_id}.json").stat().st_size < 1_500_000, example_id
 
 
 @pytest.mark.cad

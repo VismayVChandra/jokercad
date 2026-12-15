@@ -320,15 +320,34 @@ functions — so it relies on Vercel's Large Functions beta (up to 5 GB).
 
 The page is open to everyone; only what spends quota or runs code asks for the
 password, and only when a visitor tries it. A visitor without the password lands
-in **showcase mode**: six ready-made examples (spur gear, bearing housing,
-V-groove pulley, phone stand, L-bracket, and a moving gripper) open instantly in
-the real viewer, with the parameters panel, geometry inspector, intent and checks
-card, print check, drawing and exports (the parameters rebuild and STEP export are
-the exceptions: they run on the server). Generating a part, building pasted code,
-changing a dimension or planning a project shows a password prompt instead, and the
-request is not sent. They cost the server nothing: the examples are static files
-(`frontend/showcase/*.json`), built once from real code by
-`scripts/build_showcase.py` and re-checked by `tests/test_showcase.py`.
+in **showcase mode**, with a gallery of **17 ready-made models, from easy to
+hardest**, each with a picture, a one-line description and a difficulty tier:
+
+| Tier | What it takes | Models |
+|---|---|---|
+| Easy | a shape or two and some holes | mounting plate, round spacer, hex standoff, L-bracket |
+| Medium | a profile, a revolve, a library gear, a worked-out angle | pen cup, spur gear, bearing housing, V-groove pulley, phone stand |
+| Hard | several parts that must fit: standard bolts and bearings, a curved wall | vase, enclosure with lid, bolted joint (8 parts), hinge, housing with a 608 bearing |
+| Hardest | mechanisms that move or mesh and never collide | gear train, four-bar linkage, two-finger gripper |
+
+Each opens instantly in the real viewer, with the parameters panel, geometry
+inspector, intent and checks card, print check, drawing and exports (the
+parameters rebuild and STEP export are the exceptions: they run on the server).
+The gallery is in the panel while nothing is open, and from the **Gallery** button
+in the banner afterwards. `/?example=gear-train` opens one directly, so a model
+can be linked to. Generating a part, building pasted code, changing a dimension or
+planning a project shows a password prompt instead, and the request is not sent.
+None of it costs the server anything: the examples are static files
+(`frontend/showcase/*.json` and `thumbs/*.webp`).
+
+They are real parts, not mock-ups. `scripts/showcase_examples.py` holds each one's
+build123d code and declared intent; `scripts/build_showcase.py` runs them through
+the real engine, measures and self-checks them, and refuses to save one that
+doesn't build, disagrees with its own intent, or has parts that overlap;
+`scripts/build_showcase_thumbs.py` takes the pictures with a headless Chrome (start
+the app with a password set, so it is in showcase mode, as a visitor sees it);
+`tests/test_showcase.py` rebuilds every example on the real kernel. To add one:
+write it in `showcase_examples.py`, then run those two scripts.
 
 The server keeps no state between requests: the browser sends the conversation
 with each prompt, and the finished model comes back in the response.
@@ -383,6 +402,10 @@ see `ROADMAP.md`.
 - `GENERATIONS_PER_HOUR` (default 60) caps generations.
 
 ## Current limitations
+
+- A part made of many small curved facets can exceed the 3 MB limit on a
+  response: a five-turn coil spring came to 3.7 MB, so the showcase has none.
+  The app then says the part is too detailed rather than sending it.
 
 - The hourly generation cap is kept in memory, so on serverless hosts it
   applies per running instance rather than globally.

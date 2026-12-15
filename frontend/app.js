@@ -1219,6 +1219,13 @@ let locked = false;
 function applyAccessState() {
   showcaseBar.hidden = !locked;
   if (showcaseFeatures) showcaseFeatures.hidden = !locked;
+  if (locked) {
+    showInlineGallery();
+  } else {
+    // unlocked: the starter cards (which fill the prompt) are back
+    if (showcaseGallery) showcaseGallery.hidden = true;
+    if (starterChips) starterChips.hidden = false;
+  }
 }
 
 showcaseUnlock.addEventListener("click", () => showLock());
@@ -1326,6 +1333,12 @@ async function initAccess() {
   applyAccessState();
 }
 
+// A link straight to one example: /?example=gear-train
+async function openLinkedExample() {
+  const id = new URLSearchParams(location.search).get("example");
+  if (id) await loadExample(id);
+}
+
 /* ---------------- requests ---------------- */
 
 // Returns { data } on an HTTP 200, otherwise reports the problem on the
@@ -1392,6 +1405,9 @@ input.addEventListener("keydown", (e) => {
 // just fills the prompt, as it always did.
 async function loadExample(id) {
   if (busy) return;
+  await ensureShowcaseIndex();
+  const entry = showcaseIndex.find((e) => e.id === id);
+  if (!entry) return;
   setBusy(true, "Opening example…");
   let data = null;
   try {
@@ -1403,30 +1419,164 @@ async function loadExample(id) {
     showToast("Couldn't open that example. Try again.");
     return;
   }
-  const chip = document.querySelector(`.chip[data-example="${CSS.escape(id)}"]`);
-  const prompt = chip ? chip.dataset.prompt : id;
-  const title = chip ? chip.querySelector(".chip-title").textContent : id;
-  addUserEntry(prompt);
-  recordLog({ kind: "user", text: prompt });
-  const entry = addThinkingEntry("Opening example…");
-  conversation.push({ role: "user", content: prompt }, { role: "assistant", content: fence(data.code) });
+  addUserEntry(entry.prompt);
+  recordLog({ kind: "user", text: entry.prompt });
+  const pending = addThinkingEntry("Opening example…");
+  conversation.push({ role: "user", content: entry.prompt }, { role: "assistant", content: fence(data.code) });
   conversation.splice(0, Math.max(0, conversation.length - HISTORY_LIMIT));
   setProviderBadge("showcase");
   if (activePart.autoName && !versions.length) {
-    activePart.name = title;
+    activePart.name = entry.title;
     activePart.autoName = false;
     renderPartTabs();
   }
-  commitVersion(entry, "Ready-made example, built and checked ahead of time", data, true);
+  commitVersion(pending, `Ready-made example (${entry.tier}), built and checked ahead of time`, data, true);
   setBusy(false);
 }
 
+/* ---------------- the gallery of ready-made models ---------------- */
+
+const galleryModal = document.getElementById("galleryModal");
+const galleryModalRoot = document.getElementById("galleryModalRoot");
+const showcaseGallery = document.getElementById("showcaseGallery");
+const starterChips = document.getElementById("starterChips");
+
+const TIER_NOTES = {
+  all: "Easy to hardest. Each is built from real code and checked against what it was asked for.",
+  easy: "A shape or two and some holes: the sizes just have to be right.",
+  medium: "A profile, a revolve, a library gear, or an angle that has to be worked out.",
+  hard: "Several parts that must fit each other: standard bolts, bearings, a hinge, a curved wall.",
+  hardest: "Mechanisms: parts that move or mesh, and must never collide.",
+};
+const TIER_LABELS = { easy: "Easy", medium: "Medium", hard: "Hard", hardest: "Hardest" };
+
+let showcaseIndex = [];
+let showcaseIndexLoad = null;
+
+function ensureShowcaseIndex() {
+  if (!showcaseIndexLoad) {
+    showcaseIndexLoad = fetch(`${API_BASE}/showcase/index.json`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        showcaseIndex = Array.isArray(list) ? list : [];
+      })
+      .catch(() => {
+        showcaseIndex = [];
+        showcaseIndexLoad = null; // try again next time
+      });
+  }
+  return showcaseIndexLoad;
+}
+
+// One gallery, drawn wherever it is wanted: the panel while a visitor has nothing
+// open yet, and the "see all" window. Each keeps its own tier filter.
+function renderGallery(root, filter = "all") {
+  root.replaceChildren();
+  const tabs = document.createElement("div");
+  tabs.className = "gallery-tabs";
+  const count = (tier) => (tier === "all" ? showcaseIndex.length : showcaseIndex.filter((e) => e.tier === tier).length);
+  for (const tier of ["all", "easy", "medium", "hard", "hardest"]) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "gallery-tab" + (tier === filter ? " is-active" : "");
+    tab.append(tier === "all" ? "All" : TIER_LABELS[tier]);
+    const n = document.createElement("span");
+    n.className = "count";
+    n.textContent = count(tier);
+    tab.append(n);
+    tab.addEventListener("click", () => renderGallery(root, tier));
+    tabs.append(tab);
+  }
+  const note = document.createElement("p");
+  note.className = "gallery-tier-note";
+  note.textContent = TIER_NOTES[filter];
+
+  const grid = document.createElement("div");
+  grid.className = "gallery-grid";
+  for (const entry of showcaseIndex.filter((e) => filter === "all" || e.tier === filter)) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "gallery-card";
+    card.dataset.id = entry.id;
+    card.title = entry.prompt;
+
+    const thumb = document.createElement("span");
+    thumb.className = "gallery-thumb";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = "";
+    img.src = `${API_BASE}/${entry.thumb}`;
+    img.addEventListener("error", () => img.remove());
+    thumb.append(img);
+
+    const title = document.createElement("span");
+    title.className = "gallery-title";
+    title.textContent = entry.title;
+    const blurb = document.createElement("span");
+    blurb.className = "gallery-blurb";
+    blurb.textContent = entry.blurb;
+    const meta = document.createElement("span");
+    meta.className = "gallery-meta";
+    const pill = document.createElement("span");
+    pill.className = `tier-pill tier-${entry.tier}`;
+    pill.textContent = TIER_LABELS[entry.tier];
+    meta.append(pill);
+    if (entry.parts > 1) meta.append(tag(`${entry.parts} parts`));
+    if (entry.moves) meta.append(tag("Moves"));
+
+    card.append(thumb, title, blurb, meta);
+    card.addEventListener("click", () => {
+      closeGallery();
+      loadExample(entry.id);
+    });
+    grid.append(card);
+  }
+  root.append(tabs, note, grid);
+}
+
+function tag(text) {
+  const el = document.createElement("span");
+  el.className = "gallery-tag";
+  el.textContent = text;
+  return el;
+}
+
+async function openGallery() {
+  await ensureShowcaseIndex();
+  if (!showcaseIndex.length) {
+    showToast("The gallery isn't available right now.");
+    return;
+  }
+  renderGallery(galleryModalRoot);
+  galleryModal.hidden = false;
+}
+
+function closeGallery() {
+  galleryModal.hidden = true;
+}
+
+// The panel's own copy, for a visitor who hasn't entered the password: the
+// gallery stands in for the starter cards, which only fill the prompt.
+async function showInlineGallery() {
+  await ensureShowcaseIndex();
+  if (!locked || !showcaseIndex.length || !showcaseGallery) return;
+  renderGallery(showcaseGallery);
+  showcaseGallery.hidden = false;
+  if (starterChips) starterChips.hidden = true;
+}
+
+document.getElementById("galleryOpenBtn")?.addEventListener("click", openGallery);
+document.getElementById("galleryCloseBtn").addEventListener("click", closeGallery);
+document.getElementById("showcaseGalleryBtn").addEventListener("click", openGallery);
+galleryModal.addEventListener("click", (e) => {
+  if (e.target === galleryModal) closeGallery();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !galleryModal.hidden) closeGallery();
+});
+
 document.querySelectorAll(".chip").forEach((chip) => {
   chip.addEventListener("click", () => {
-    if (locked && chip.dataset.example) {
-      loadExample(chip.dataset.example);
-      return;
-    }
     input.value = chip.dataset.prompt;
     autoResize();
     input.focus();
@@ -5423,7 +5573,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 input.focus();
-initAccess();
+initAccess().then(openLinkedExample);
 initCloudSync();
 initProjects().then(() => {
   offerSharedPart();

@@ -317,7 +317,8 @@
       <div id="emptyState">
         <h1>What do you want to build?</h1>
         <p>Describe a part in plain English, or attach a photo or sketch. Then tweak any dimension by hand, click a face to change it, check it for 3D printing, and export real CAD.</p>
-        <div class="chips">
+        <div id="showcaseGallery" class="gallery gallery-inline" hidden></div>
+        <div id="starterChips" class="chips">
           <button type="button" class="chip" data-example="spur-gear" data-prompt="a spur gear with module 2, 24 teeth, 10mm face width and an 8mm bore">
             <span class="chip-title">Spur gear</span><span class="chip-desc">24 teeth · module 2</span>
           </button>
@@ -350,6 +351,10 @@
           <p>With the access password you can also describe any part in plain English, build from a photo or sketch, paste code from another AI, or change a dimension and rebuild.</p>
         </div>
         <p class="empty-project-cta">
+          Want to look around first?
+          <button type="button" id="galleryOpenBtn" class="text-btn">Browse the gallery →</button>
+        </p>
+        <p class="empty-project-cta">
           Building more than one part?
           <button type="button" id="planProjectBtn" class="text-btn">Describe a whole project →</button>
         </p>
@@ -362,7 +367,10 @@
 
     <div id="showcaseBar" class="showcase-bar" hidden>
       <span><b>Showcase.</b> The examples are open to everyone. Generating your own parts needs the access password.</span>
-      <button type="button" id="showcaseUnlock" class="text-btn">Unlock</button>
+      <span class="showcase-bar-actions">
+        <button type="button" id="showcaseGalleryBtn" class="text-btn">Gallery</button>
+        <button type="button" id="showcaseUnlock" class="text-btn">Unlock</button>
+      </span>
     </div>
 
     <form id="promptForm">
@@ -619,6 +627,21 @@
           <p id="arQrHint"></p>
           <button type="button" id="arCopyLinkBtn" class="text-btn">Copy link instead</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="galleryModal" class="modal" hidden>
+    <div class="modal-card gallery-modal-card">
+      <div class="modal-header">
+        <span class="params-title">Gallery of ready-made models</span>
+        <button type="button" id="galleryCloseBtn" class="icon-btn" title="Close (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="gallery-modal-body">
+        <p class="gallery-lede">From a plate with four holes to a moving linkage. Every one was built from real code, measured and checked by the same engine that builds your own parts. Open one to orbit it, edit its dimensions, check it for printing, and export it.</p>
+        <div id="galleryModalRoot" class="gallery"></div>
       </div>
     </div>
   </div>
