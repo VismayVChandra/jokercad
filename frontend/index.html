@@ -318,24 +318,36 @@
         <h1>What do you want to build?</h1>
         <p>Describe a part in plain English, or attach a photo or sketch. Then tweak any dimension by hand, click a face to change it, check it for 3D printing, and export real CAD.</p>
         <div class="chips">
-          <button type="button" class="chip" data-prompt="a spur gear with module 2, 24 teeth, 10mm face width and an 8mm bore">
+          <button type="button" class="chip" data-example="spur-gear" data-prompt="a spur gear with module 2, 24 teeth, 10mm face width and an 8mm bore">
             <span class="chip-title">Spur gear</span><span class="chip-desc">24 teeth · module 2</span>
           </button>
-          <button type="button" class="chip" data-prompt="a flanged bearing housing: 40mm body diameter, 30mm tall, a 22mm bore all the way through, and an 8mm thick flange with four 6mm mounting holes">
+          <button type="button" class="chip" data-example="bearing-housing" data-prompt="a flanged bearing housing: 40mm body diameter, 30mm tall, a 22mm bore all the way through, and an 8mm thick flange with four 6mm mounting holes">
             <span class="chip-title">Bearing housing</span><span class="chip-desc">Flange · 4 bolt holes</span>
           </button>
-          <button type="button" class="chip" data-prompt="a V-groove pulley, 60mm outer diameter, 16mm wide, with an 8mm bore">
+          <button type="button" class="chip" data-example="v-pulley" data-prompt="a V-groove pulley, 60mm outer diameter, 16mm wide, with an 8mm bore">
             <span class="chip-title">V-groove pulley</span><span class="chip-desc">Ø60 mm · 8 mm bore</span>
           </button>
-          <button type="button" class="chip" data-prompt="a phone stand, 70mm wide, with a back support leaning at 65 degrees and a front lip to hold the phone">
+          <button type="button" class="chip" data-example="phone-stand" data-prompt="a phone stand, 70mm wide, with a back support leaning at 65 degrees and a front lip to hold the phone">
             <span class="chip-title">Phone stand</span><span class="chip-desc">65° back · front lip</span>
           </button>
-          <button type="button" class="chip" data-prompt="an L-bracket with 50mm arms, 5mm thick, with a 6mm mounting hole in each arm">
+          <button type="button" class="chip" data-example="l-bracket" data-prompt="an L-bracket with 50mm arms, 5mm thick, with a 6mm mounting hole in each arm">
             <span class="chip-title">L-bracket</span><span class="chip-desc">50 mm arms · 2 holes</span>
           </button>
-          <button type="button" class="chip" data-prompt="a two-finger gripper: a base plate with mounting holes, two symmetrical fingers that pivot on 6mm pins, and a pin for each pivot, designed to be 3D printed">
+          <button type="button" class="chip" data-example="gripper" data-prompt="a two-finger gripper: a base plate with mounting holes, two symmetrical fingers that pivot on 6mm pins, and a pin for each pivot, designed to be 3D printed">
             <span class="chip-title">Gripper</span><span class="chip-desc">Assembly · pivoting fingers</span>
           </button>
+        </div>
+        <div id="showcaseFeatures" class="showcase-features" hidden>
+          <h2>Open any example above, then try</h2>
+          <ul>
+            <li><b>Drag, zoom, switch views</b> in the 3D viewer; the gripper has a <b>Motion</b> slider.</li>
+            <li><b>Geometry</b> card: exact volume, area and every hole's size and position, measured from the solid.</li>
+            <li><b>Intent card</b>: what was asked for, what was assumed, and what the checks found.</li>
+            <li><b>Print</b>: supports, thin walls, bed fit, weight and cost, then export 3MF.</li>
+            <li><b>Export</b>: STL, OBJ, GLB, DXF, or a scaled PDF engineering drawing.</li>
+            <li><b>More</b>: compare versions, view in AR, edit by clicking a face.</li>
+          </ul>
+          <p>With the access password you can also describe any part in plain English, build from a photo or sketch, paste code from another AI, or change a dimension and rebuild.</p>
         </div>
         <p class="empty-project-cta">
           Building more than one part?
@@ -346,6 +358,11 @@
           <button type="button" id="codeStartCtaBtn" class="text-btn">Build from code →</button>
         </p>
       </div>
+    </div>
+
+    <div id="showcaseBar" class="showcase-bar" hidden>
+      <span><b>Showcase.</b> The examples are open to everyone. Generating your own parts needs the access password.</span>
+      <button type="button" id="showcaseUnlock" class="text-btn">Unlock</button>
     </div>
 
     <form id="promptForm">
@@ -609,11 +626,12 @@
   <div id="lockScreen" hidden>
     <form id="lockForm" class="lock-card">
       <span class="brand-mark">◆</span>
-      <h2>This workspace is private</h2>
-      <p>Enter the access password to start building.</p>
+      <h2 id="lockTitle">Unlock jokercad</h2>
+      <p id="lockText">Enter the access password to generate your own parts. The examples stay open either way.</p>
       <input id="lockInput" type="password" autocomplete="current-password" placeholder="Password" />
       <p id="lockError" class="lock-error" hidden></p>
       <button type="submit" id="lockBtn">Unlock</button>
+      <button type="button" id="lockCancel" class="lock-cancel">Keep exploring the examples</button>
     </form>
   </div>
 

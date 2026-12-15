@@ -140,6 +140,7 @@ REVIEW_PARTS = os.getenv("REVIEW_PARTS", "1") != "0"
 # quota. The page itself stays viewable without the password.
 APP_PASSWORD = os.getenv("APP_PASSWORD", "")
 GENERATIONS_PER_HOUR = int(os.getenv("GENERATIONS_PER_HOUR", "60"))
+WRONG_PASSWORD_DELAY_SECONDS = float(os.getenv("WRONG_PASSWORD_DELAY_SECONDS", "1"))
 ON_VERCEL = bool(os.getenv("VERCEL"))
 
 # Optional: cross-device project sync (see README). The anon key is meant to
@@ -165,6 +166,12 @@ def _require_password(request: Request) -> None:
         return
     supplied = unquote(request.headers.get("x-app-password", ""))
     if not secrets.compare_digest(supplied.encode(), APP_PASSWORD.encode()):
+        # The page is open to anyone (the showcase), so the password is the only
+        # thing between a stranger and the model quota. A wrong guess costs a
+        # second, which makes guessing slow without bothering the real owner.
+        # This is per request, not a lockout: keep the password long.
+        if WRONG_PASSWORD_DELAY_SECONDS > 0:
+            time.sleep(WRONG_PASSWORD_DELAY_SECONDS)
         raise HTTPException(status_code=401, detail="Access password required.")
 
 

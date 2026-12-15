@@ -1,0 +1,38 @@
+[
+ {
+  "id": "spur-gear",
+  "title": "Spur gear",
+  "blurb": "24 teeth, module 2, 8 mm bore",
+  "prompt": "a spur gear with module 2, 24 teeth, 10mm face width and an 8mm bore"
+ },
+ {
+  "id": "bearing-housing",
+  "title": "Bearing housing",
+  "blurb": "Flange with four bolt holes",
+  "prompt": "a flanged bearing housing: 40mm body diameter, 30mm tall, a 22mm bore all the way through, and an 8mm thick flange with four 6mm mounting holes"
+ },
+ {
+  "id": "v-pulley",
+  "title": "V-groove pulley",
+  "blurb": "Revolved from its cross-section",
+  "prompt": "a V-groove pulley, 60mm outer diameter, 16mm wide, with an 8mm bore"
+ },
+ {
+  "id": "phone-stand",
+  "title": "Phone stand",
+  "blurb": "65\u00b0 back support, front lip",
+  "prompt": "a phone stand, 70mm wide, with a back support leaning at 65 degrees and a front lip to hold the phone"
+ },
+ {
+  "id": "l-bracket",
+  "title": "L-bracket",
+  "blurb": "50 mm arms, a hole in each",
+  "prompt": "an L-bracket with 50mm arms, 5mm thick, with a 6mm mounting hole in each arm"
+ },
+ {
+  "id": "gripper",
+  "title": "Gripper",
+  "blurb": "Moving assembly: drag the Motion slider",
+  "prompt": "a two-finger gripper: a base plate with mounting holes, two symmetrical fingers that pivot on 6mm pins, and a pin for each pivot, designed to be 3D printed"
+ }
+]

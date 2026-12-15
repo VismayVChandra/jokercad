@@ -309,7 +309,26 @@ functions — so it relies on Vercel's Large Functions beta (up to 5 GB).
    - `APP_PASSWORD` — a long random password. Without it, the deployment
      refuses to generate.
    - optionally `LLM_PROVIDER_ORDER=gemini,groq`, since Ollama isn't available there
-3. Redeploy.
+3. **Settings → Deployment Protection**: turn **Vercel Authentication** off
+   for Production. It is on by default and puts a Vercel sign-in in front of the
+   whole site, so no visitor ever reaches the showcase below. It is a project
+   setting in the dashboard, not something the code can change. Leave it on for
+   Preview deployments if you like.
+4. Redeploy.
+
+### The showcase and the password
+
+The page is open to everyone; only what spends quota or runs code asks for the
+password, and only when a visitor tries it. A visitor without the password lands
+in **showcase mode**: six ready-made examples (spur gear, bearing housing,
+V-groove pulley, phone stand, L-bracket, and a moving gripper) open instantly in
+the real viewer, with the parameters panel, geometry inspector, intent and checks
+card, print check, drawing and exports (the parameters rebuild and STEP export are
+the exceptions: they run on the server). Generating a part, building pasted code,
+changing a dimension or planning a project shows a password prompt instead, and the
+request is not sent. They cost the server nothing: the examples are static files
+(`frontend/showcase/*.json`), built once from real code by
+`scripts/build_showcase.py` and re-checked by `tests/test_showcase.py`.
 
 The server keeps no state between requests: the browser sends the conversation
 with each prompt, and the finished model comes back in the response.
@@ -356,9 +375,11 @@ on your server and spend your LLM quota. Real isolation needs a different
 execution substrate (a locked-down container per run, gVisor, or WebAssembly);
 see `ROADMAP.md`.
 
-- Set `APP_PASSWORD` on any publicly reachable deployment. Generation then
-  requires the password; the page itself stays viewable. Use a long random
-  value — nothing slows down password guessing.
+- Set `APP_PASSWORD` on any publicly reachable deployment. Generation, code
+  runs, planning and STEP export then require the password; the page and the
+  showcase stay open. Use a long random value: a wrong guess is slowed by a
+  second (`WRONG_PASSWORD_DELAY_SECONDS`), but there is no lockout, and on a
+  serverless host nothing is shared between instances.
 - `GENERATIONS_PER_HOUR` (default 60) caps generations.
 
 ## Current limitations

@@ -3146,3 +3146,85 @@ button {
   overflow-wrap: normal;
   overflow-x: auto;
 }
+
+/* ---------- showcase: what a visitor without the password sees ---------- */
+
+.showcase-features {
+  margin: 16px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+#emptyState .showcase-features h2 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.showcase-features ul {
+  margin: 0 0 10px;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.showcase-features li + li {
+  margin-top: 5px;
+}
+
+.showcase-features b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+#emptyState .showcase-features p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.showcase-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 12px 8px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid rgba(124, 108, 255, 0.28);
+  border-radius: var(--radius-md);
+  background: rgba(124, 108, 255, 0.08);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.showcase-bar[hidden] {
+  display: none;
+}
+
+.showcase-bar b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.showcase-bar .text-btn {
+  flex: none;
+  color: var(--text);
+  border-color: rgba(124, 108, 255, 0.5);
+}
+
+.lock-card .lock-cancel {
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.lock-card .lock-cancel:hover {
+  color: var(--text);
+}

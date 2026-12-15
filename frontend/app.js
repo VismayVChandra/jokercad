@@ -93,6 +93,10 @@ const lockForm = document.getElementById("lockForm");
 const lockInput = document.getElementById("lockInput");
 const lockError = document.getElementById("lockError");
 const lockBtn = document.getElementById("lockBtn");
+const lockCancel = document.getElementById("lockCancel");
+const showcaseBar = document.getElementById("showcaseBar");
+const showcaseUnlock = document.getElementById("showcaseUnlock");
+const showcaseFeatures = document.getElementById("showcaseFeatures");
 const partTabs = document.getElementById("partTabs");
 const projectBtn = document.getElementById("projectBtn");
 const projectNameEl = document.getElementById("projectName");
@@ -1193,6 +1197,7 @@ function passwordHeader(value) {
 function showLock(message = "") {
   lockError.textContent = message;
   lockError.hidden = !message;
+  lockCancel.hidden = !locked; // a locked visitor can always go back to the examples
   lockScreen.hidden = false;
   lockInput.value = "";
   lockInput.focus();
@@ -1206,6 +1211,24 @@ async function checkPassword(candidate) {
   return res.ok;
 }
 
+// Without the password a visitor sees the showcase: ready-made examples that
+// open with no server work, and the whole viewer on them. Only what spends model
+// quota or runs code on the server asks for the password, when it is needed.
+let locked = false;
+
+function applyAccessState() {
+  showcaseBar.hidden = !locked;
+  if (showcaseFeatures) showcaseFeatures.hidden = !locked;
+}
+
+showcaseUnlock.addEventListener("click", () => showLock());
+lockCancel.addEventListener("click", () => {
+  lockScreen.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !lockScreen.hidden) lockScreen.hidden = true;
+});
+
 lockForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const candidate = lockInput.value;
@@ -1214,6 +1237,8 @@ lockForm.addEventListener("submit", async (e) => {
   try {
     if (await checkPassword(candidate)) {
       rememberPassword(candidate);
+      locked = false;
+      applyAccessState();
       lockScreen.hidden = true;
       input.focus();
     } else {
@@ -1297,7 +1322,8 @@ async function initAccess() {
   if (!health.auth_required) return;
   if (password && (await checkPassword(password))) return;
   rememberPassword("");
-  showLock();
+  locked = true; // browse the showcase; the password is asked for when it is needed
+  applyAccessState();
 }
 
 /* ---------------- requests ---------------- */
@@ -1305,6 +1331,12 @@ async function initAccess() {
 // Returns { data } on an HTTP 200, otherwise reports the problem on the
 // pending chat entry and returns {} (plus unauthorized: true for a 401).
 async function callApi(path, payload, pending, { asBlob = false } = {}) {
+  if (locked) {
+    // Known before asking: no request is sent, so a visitor costs the server nothing.
+    setEntryError(pending, "That needs the access password. The ready-made examples are open to explore.");
+    showLock();
+    return { unauthorized: true };
+  }
   // Generous ceiling: worst case is MAX_REPAIR_ATTEMPTS retries, each paying
   // both an LLM call and a build123d execution (which can itself take ~2min
   // on a machine's very first run while the OS scans the native OCP DLLs).
@@ -1356,8 +1388,45 @@ input.addEventListener("keydown", (e) => {
   }
 });
 
+// A visitor without the password gets the ready-made part; with it, the chip
+// just fills the prompt, as it always did.
+async function loadExample(id) {
+  if (busy) return;
+  setBusy(true, "Opening example…");
+  let data = null;
+  try {
+    const res = await fetch(`${API_BASE}/showcase/${encodeURIComponent(id)}.json`);
+    if (res.ok) data = await res.json();
+  } catch {}
+  if (!data || !data.ok) {
+    setBusy(false);
+    showToast("Couldn't open that example. Try again.");
+    return;
+  }
+  const chip = document.querySelector(`.chip[data-example="${CSS.escape(id)}"]`);
+  const prompt = chip ? chip.dataset.prompt : id;
+  const title = chip ? chip.querySelector(".chip-title").textContent : id;
+  addUserEntry(prompt);
+  recordLog({ kind: "user", text: prompt });
+  const entry = addThinkingEntry("Opening example…");
+  conversation.push({ role: "user", content: prompt }, { role: "assistant", content: fence(data.code) });
+  conversation.splice(0, Math.max(0, conversation.length - HISTORY_LIMIT));
+  setProviderBadge("showcase");
+  if (activePart.autoName && !versions.length) {
+    activePart.name = title;
+    activePart.autoName = false;
+    renderPartTabs();
+  }
+  commitVersion(entry, "Ready-made example, built and checked ahead of time", data, true);
+  setBusy(false);
+}
+
 document.querySelectorAll(".chip").forEach((chip) => {
   chip.addEventListener("click", () => {
+    if (locked && chip.dataset.example) {
+      loadExample(chip.dataset.example);
+      return;
+    }
     input.value = chip.dataset.prompt;
     autoResize();
     input.focus();
@@ -2226,6 +2295,10 @@ arCopyLinkBtn.addEventListener("click", async () => {
 // Same shape as callApi, but not tied to a chat entry: planning happens
 // before any part (or its chat log) exists yet.
 async function planApi(payload) {
+  if (locked) {
+    showLock();
+    return { error: "Planning a project needs the access password." };
+  }
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 480_000);
   try {
@@ -2237,6 +2310,8 @@ async function planApi(payload) {
     });
     if (res.status === 401) {
       rememberPassword("");
+      locked = true;
+      applyAccessState();
       showLock();
       return { error: "This workspace needs the access password." };
     }
